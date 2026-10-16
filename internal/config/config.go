@@ -1,0 +1,90 @@
+// Package config loads and validates the gateway configuration.
+package config
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Duration is a time.Duration that unmarshals from strings like "250ms" or "2s".
+type Duration time.Duration
+
+// D returns the value as a time.Duration.
+func (d Duration) D() time.Duration { return time.Duration(d) }
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	var s string
+	if err := n.Decode(&s); err != nil {
+		return err
+	}
+	v, err := time.ParseDuration(s)
+	if err != nil {
+		return fmt.Errorf("invalid duration %q: %w", s, err)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (d Duration) MarshalYAML() (any, error) { return time.Duration(d).String(), nil }
+
+// Config is the top-level gateway configuration.
+type Config struct {
+	Listen      string   `yaml:"listen"`
+	AdminListen string   `yaml:"admin_listen"`
+	Upstream    string   `yaml:"upstream"`
+	Timeouts    Timeouts `yaml:"timeouts"`
+	MaxBodySize int64    `yaml:"max_body_bytes"`
+}
+
+// Timeouts bounds how long a request may run end to end.
+type Timeouts struct {
+	// Default is applied when the client does not send a deadline.
+	Default Duration `yaml:"default"`
+	// Max caps any client-supplied deadline.
+	Max Duration `yaml:"max"`
+}
+
+// Default returns a configuration with sensible defaults.
+func Default() Config {
+	return Config{
+		Listen:      ":8080",
+		AdminListen: ":9090",
+		Timeouts: Timeouts{
+			Default: Duration(120 * time.Second),
+			Max:     Duration(600 * time.Second),
+		},
+		MaxBodySize: 8 << 20,
+	}
+}
+
+// Load reads a YAML file on top of the defaults.
+func Load(path string) (Config, error) {
+	cfg := Default()
+	if path == "" {
+		return cfg, cfg.Validate()
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, err
+	}
+	if err := yaml.Unmarshal(b, &cfg); err != nil {
+		return cfg, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return cfg, cfg.Validate()
+}
+
+// Validate checks the configuration for obvious mistakes.
+func (c Config) Validate() error {
+	if c.Upstream == "" {
+		return fmt.Errorf("upstream must be set")
+	}
+	if c.Timeouts.Default <= 0 || c.Timeouts.Max < c.Timeouts.Default {
+		return fmt.Errorf("timeouts: need 0 < default <= max")
+	}
+	return nil
+}

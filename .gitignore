@@ -1,0 +1,6 @@
+/bin/
+/dist/
+*.out
+*.test
+bench/raw/
+.DS_Store

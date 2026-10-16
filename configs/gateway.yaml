@@ -1,0 +1,7 @@
+listen: ":8080"
+admin_listen: ":9090"
+upstream: "http://localhost:8000"
+max_body_bytes: 8388608
+timeouts:
+  default: 120s
+  max: 600s
