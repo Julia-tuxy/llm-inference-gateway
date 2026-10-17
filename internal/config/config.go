@@ -36,9 +36,35 @@ func (d Duration) MarshalYAML() (any, error) { return time.Duration(d).String(),
 type Config struct {
 	Listen      string   `yaml:"listen"`
 	AdminListen string   `yaml:"admin_listen"`
-	Upstream    string   `yaml:"upstream"`
+	Pools       []Pool   `yaml:"pools"`
+	Health      Health   `yaml:"health"`
+	Routing     Routing  `yaml:"routing"`
 	Timeouts    Timeouts `yaml:"timeouts"`
 	MaxBodySize int64    `yaml:"max_body_bytes"`
+}
+
+// Pool is a named group of vLLM replicas.
+type Pool struct {
+	Name   string   `yaml:"name"`
+	Static []string `yaml:"static"`
+}
+
+// Health configures active health checking of replicas.
+type Health struct {
+	Path               string   `yaml:"path"`
+	Interval           Duration `yaml:"interval"`
+	Timeout            Duration `yaml:"timeout"`
+	HealthyThreshold   int      `yaml:"healthy_threshold"`
+	UnhealthyThreshold int      `yaml:"unhealthy_threshold"`
+}
+
+// Routing configures backend selection.
+type Routing struct {
+	// Policy is "round-robin" or "least-load".
+	Policy string `yaml:"policy"`
+	// MaxAttempts bounds retries on connection failures (before any byte is
+	// sent to the client).
+	MaxAttempts int `yaml:"max_attempts"`
 }
 
 // Timeouts bounds how long a request may run end to end.
@@ -59,6 +85,14 @@ func Default() Config {
 			Max:     Duration(600 * time.Second),
 		},
 		MaxBodySize: 8 << 20,
+		Health: Health{
+			Path:               "/health",
+			Interval:           Duration(2 * time.Second),
+			Timeout:            Duration(time.Second),
+			HealthyThreshold:   1,
+			UnhealthyThreshold: 3,
+		},
+		Routing: Routing{Policy: "round-robin", MaxAttempts: 2},
 	}
 }
 
@@ -80,8 +114,18 @@ func Load(path string) (Config, error) {
 
 // Validate checks the configuration for obvious mistakes.
 func (c Config) Validate() error {
-	if c.Upstream == "" {
-		return fmt.Errorf("upstream must be set")
+	if len(c.Pools) == 0 {
+		return fmt.Errorf("at least one pool must be configured")
+	}
+	seen := map[string]bool{}
+	for _, p := range c.Pools {
+		if p.Name == "" || seen[p.Name] {
+			return fmt.Errorf("pool names must be unique and non-empty")
+		}
+		seen[p.Name] = true
+	}
+	if c.Routing.MaxAttempts < 1 {
+		return fmt.Errorf("routing.max_attempts must be >= 1")
 	}
 	if c.Timeouts.Default <= 0 || c.Timeouts.Max < c.Timeouts.Default {
 		return fmt.Errorf("timeouts: need 0 < default <= max")

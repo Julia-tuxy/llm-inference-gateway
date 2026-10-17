@@ -1,7 +1,24 @@
 listen: ":8080"
 admin_listen: ":9090"
-upstream: "http://localhost:8000"
 max_body_bytes: 8388608
+
+pools:
+  - name: stable
+    static:
+      - "http://localhost:8001"
+      - "http://localhost:8002"
+
+health:
+  path: /health
+  interval: 2s
+  timeout: 1s
+  healthy_threshold: 1
+  unhealthy_threshold: 3
+
+routing:
+  policy: round-robin
+  max_attempts: 2
+
 timeouts:
   default: 120s
   max: 600s

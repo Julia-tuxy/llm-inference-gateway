@@ -7,14 +7,15 @@ import (
 	"flag"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/config"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/proxy"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
 )
 
 func main() {
@@ -27,22 +28,48 @@ func main() {
 		log.Error("load config", "err", err)
 		os.Exit(1)
 	}
-	up, err := url.Parse(cfg.Upstream)
-	if err != nil {
-		log.Error("parse upstream", "err", err)
-		os.Exit(1)
-	}
-
-	mux := http.NewServeMux()
-	mux.Handle("/v1/", proxy.New(up, cfg.MaxBodySize, log))
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-
-	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	client := &http.Client{Transport: proxy.NewTransport()}
+	probeClient := &http.Client{Transport: proxy.NewTransport()}
+
+	bal, err := router.NewBalancer(cfg.Routing.Policy)
+	if err != nil {
+		log.Error("routing", "err", err)
+		os.Exit(1)
+	}
+	rt := &router.Router{Balancer: bal}
+	for _, pc := range cfg.Pools {
+		p := backend.NewPool(pc.Name, backend.HealthConfig{
+			Path:               cfg.Health.Path,
+			Interval:           cfg.Health.Interval.D(),
+			Timeout:            cfg.Health.Timeout.D(),
+			HealthyThreshold:   cfg.Health.HealthyThreshold,
+			UnhealthyThreshold: cfg.Health.UnhealthyThreshold,
+		}, probeClient, log)
+		p.SetTargets(ctx, pc.Static)
+		rt.Pools = append(rt.Pools, p)
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", proxy.New(rt, client, proxy.Options{
+		MaxBodySize: cfg.MaxBodySize,
+		MaxAttempts: cfg.Routing.MaxAttempts,
+	}, log))
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if rt.RoutableCount() == 0 {
+			http.Error(w, "no routable backends", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		log.Info("gateway listening", "addr", cfg.Listen, "upstream", cfg.Upstream)
+		log.Info("gateway listening", "addr", cfg.Listen, "policy", bal.Name())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("server", "err", err)
 			os.Exit(1)

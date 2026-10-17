@@ -7,29 +7,35 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
+
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
 )
 
-// Handler forwards OpenAI-compatible requests to an upstream vLLM server and
-// streams the response back to the client chunk by chunk.
-type Handler struct {
-	upstream    *url.URL
-	client      *http.Client
-	log         *slog.Logger
-	maxBodySize int64
+// Options configures a Handler.
+type Options struct {
+	MaxBodySize int64
+	MaxAttempts int
 }
 
-// New creates a proxy handler for a single upstream.
-func New(upstream *url.URL, maxBody int64, log *slog.Logger) *Handler {
-	return &Handler{
-		upstream:    upstream,
-		client:      &http.Client{Transport: NewTransport()},
-		log:         log,
-		maxBodySize: maxBody,
+// Handler forwards OpenAI-compatible requests to a vLLM replica chosen by the
+// router and streams the response back to the client chunk by chunk.
+type Handler struct {
+	router *router.Router
+	client *http.Client
+	log    *slog.Logger
+	opts   Options
+}
+
+// New creates a proxy handler.
+func New(r *router.Router, client *http.Client, opts Options, log *slog.Logger) *Handler {
+	if opts.MaxAttempts < 1 {
+		opts.MaxAttempts = 1
 	}
+	return &Handler{router: r, client: client, log: log, opts: opts}
 }
 
 // NewTransport returns an http.Transport tuned for long-lived streaming
@@ -37,46 +43,78 @@ func New(upstream *url.URL, maxBody int64, log *slog.Logger) *Handler {
 func NewTransport() *http.Transport {
 	return &http.Transport{
 		Proxy:               nil,
+		DialContext:         (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		MaxIdleConns:        1024,
 		MaxIdleConnsPerHost: 256,
 		IdleConnTimeout:     90 * time.Second,
 		DisableCompression:  true, // never buffer SSE behind gzip
-		ForceAttemptHTTP2:   false,
 	}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.maxBodySize))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.opts.MaxBodySize))
 	if err != nil {
 		http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
 
-	target := *h.upstream
-	target.Path = singleJoin(h.upstream.Path, r.URL.Path)
-	target.RawQuery = r.URL.RawQuery
+	tried := map[*backend.Backend]bool{}
+	for attempt := 1; attempt <= h.opts.MaxAttempts; attempt++ {
+		b := h.router.Pick(tried)
+		if b == nil {
+			http.Error(w, "no healthy backends", http.StatusServiceUnavailable)
+			return
+		}
+		tried[b] = true
 
+		retry := h.forward(w, r, b, body)
+		if !retry {
+			return
+		}
+		h.log.Warn("retrying on another backend", "backend", b.Name, "attempt", attempt)
+	}
+	http.Error(w, "upstream unavailable", http.StatusBadGateway)
+}
+
+// forward sends one attempt to b. It returns true only when the request
+// never reached the backend and may safely be retried elsewhere.
+func (h *Handler) forward(w http.ResponseWriter, r *http.Request, b *backend.Backend, body []byte) (retry bool) {
+	release := b.Acquire()
+	defer release()
+
+	target := b.URL.JoinPath(r.URL.Path)
+	target.RawQuery = r.URL.RawQuery
 	out, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), bytes.NewReader(body))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return false
 	}
 	copyHeaders(out.Header, r.Header)
 	out.ContentLength = int64(len(body))
 
 	resp, err := h.client.Do(out)
 	if err != nil {
-		h.log.Warn("upstream request failed", "err", err)
-		http.Error(w, "upstream unavailable", http.StatusBadGateway)
-		return
+		if isDialError(err) {
+			return true
+		}
+		h.log.Warn("upstream request failed", "backend", b.Name, "err", err)
+		http.Error(w, "upstream error", http.StatusBadGateway)
+		return false
 	}
 	defer resp.Body.Close()
 
 	copyHeaders(w.Header(), resp.Header)
+	w.Header().Set("X-Gateway-Backend", b.Name)
 	w.WriteHeader(resp.StatusCode)
 	if _, err := streamCopy(w, resp.Body, nil); err != nil && !errors.Is(err, context.Canceled) {
-		h.log.Debug("stream copy ended", "err", err)
+		h.log.Debug("stream copy ended", "backend", b.Name, "err", err)
 	}
+	return false
+}
+
+func isDialError(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 // streamCopy copies src to w, flushing after every read so that SSE tokens
@@ -124,14 +162,4 @@ func copyHeaders(dst, src http.Header) {
 		dst.Del(h)
 	}
 	dst.Del("Content-Length")
-}
-
-func singleJoin(a, b string) string {
-	switch {
-	case strings.HasSuffix(a, "/") && strings.HasPrefix(b, "/"):
-		return a + b[1:]
-	case !strings.HasSuffix(a, "/") && !strings.HasPrefix(b, "/") && a != "":
-		return a + "/" + b
-	}
-	return a + b
 }
