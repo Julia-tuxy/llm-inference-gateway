@@ -55,8 +55,10 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", proxy.New(rt, client, proxy.Options{
-		MaxBodySize: cfg.MaxBodySize,
-		MaxAttempts: cfg.Routing.MaxAttempts,
+		MaxBodySize:    cfg.MaxBodySize,
+		MaxAttempts:    cfg.Routing.MaxAttempts,
+		DefaultTimeout: cfg.Timeouts.Default.D(),
+		MaxTimeout:     cfg.Timeouts.Max.D(),
 	}, log))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {

@@ -17,12 +17,20 @@ import (
 
 // Options configures a Handler.
 type Options struct {
-	MaxBodySize int64
-	MaxAttempts int
+	MaxBodySize    int64
+	MaxAttempts    int
+	DefaultTimeout time.Duration
+	MaxTimeout     time.Duration
 }
 
 // Handler forwards OpenAI-compatible requests to a vLLM replica chosen by the
 // router and streams the response back to the client chunk by chunk.
+//
+// Every request runs under a context that is cancelled when either the client
+// disconnects or the request deadline passes. That context is attached to the
+// upstream request, so the connection to vLLM is torn down immediately and
+// vLLM aborts the sequence instead of burning GPU time on tokens nobody will
+// read.
 type Handler struct {
 	router *router.Router
 	client *http.Client
@@ -34,6 +42,9 @@ type Handler struct {
 func New(r *router.Router, client *http.Client, opts Options, log *slog.Logger) *Handler {
 	if opts.MaxAttempts < 1 {
 		opts.MaxAttempts = 1
+	}
+	if opts.DefaultTimeout <= 0 {
+		opts.DefaultTimeout = 120 * time.Second
 	}
 	return &Handler{router: r, client: client, log: log, opts: opts}
 }
@@ -51,12 +62,24 @@ func NewTransport() *http.Transport {
 	}
 }
 
+// outcome describes how a single upstream attempt ended.
+type outcome struct {
+	status int  // status recorded for this request
+	retry  bool // the request never reached the backend; safe to retry
+	ttft   time.Duration
+}
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.opts.MaxBodySize))
 	if err != nil {
 		http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
+
+	timeout := requestTimeout(r, h.opts.DefaultTimeout, h.opts.MaxTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
 
 	tried := map[*backend.Backend]bool{}
 	for attempt := 1; attempt <= h.opts.MaxAttempts; attempt++ {
@@ -67,8 +90,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		tried[b] = true
 
-		retry := h.forward(w, r, b, body)
-		if !retry {
+		res := h.forward(ctx, w, r, b, body, start)
+		if !res.retry {
 			return
 		}
 		h.log.Warn("retrying on another backend", "backend", b.Name, "attempt", attempt)
@@ -76,40 +99,60 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "upstream unavailable", http.StatusBadGateway)
 }
 
-// forward sends one attempt to b. It returns true only when the request
-// never reached the backend and may safely be retried elsewhere.
-func (h *Handler) forward(w http.ResponseWriter, r *http.Request, b *backend.Backend, body []byte) (retry bool) {
+// forward sends one attempt to b under ctx.
+func (h *Handler) forward(ctx context.Context, w http.ResponseWriter, r *http.Request, b *backend.Backend, body []byte, start time.Time) outcome {
 	release := b.Acquire()
 	defer release()
 
 	target := b.URL.JoinPath(r.URL.Path)
 	target.RawQuery = r.URL.RawQuery
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), bytes.NewReader(body))
+	out, err := http.NewRequestWithContext(ctx, r.Method, target.String(), bytes.NewReader(body))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return false
+		return outcome{status: http.StatusBadRequest}
 	}
 	copyHeaders(out.Header, r.Header)
 	out.ContentLength = int64(len(body))
+	if dl, ok := ctx.Deadline(); ok {
+		setRemaining(out.Header, dl)
+	}
 
 	resp, err := h.client.Do(out)
 	if err != nil {
-		if isDialError(err) {
-			return true
+		switch {
+		case r.Context().Err() != nil:
+			// Client went away; nothing to write.
+			return outcome{status: StatusClientClosed}
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			http.Error(w, "request deadline exceeded", http.StatusGatewayTimeout)
+			return outcome{status: http.StatusGatewayTimeout}
+		case isDialError(err):
+			return outcome{retry: true, status: http.StatusBadGateway}
 		}
 		h.log.Warn("upstream request failed", "backend", b.Name, "err", err)
 		http.Error(w, "upstream error", http.StatusBadGateway)
-		return false
+		return outcome{status: http.StatusBadGateway}
 	}
 	defer resp.Body.Close()
 
 	copyHeaders(w.Header(), resp.Header)
 	w.Header().Set("X-Gateway-Backend", b.Name)
 	w.WriteHeader(resp.StatusCode)
-	if _, err := streamCopy(w, resp.Body, nil); err != nil && !errors.Is(err, context.Canceled) {
-		h.log.Debug("stream copy ended", "backend", b.Name, "err", err)
+
+	res := outcome{status: resp.StatusCode}
+	_, err = streamCopy(w, resp.Body, func() { res.ttft = time.Since(start) })
+	if err != nil {
+		switch {
+		case r.Context().Err() != nil:
+			res.status = StatusClientClosed
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			// Headers are already sent; the stream is simply truncated.
+			res.status = http.StatusGatewayTimeout
+		default:
+			h.log.Debug("stream copy ended", "backend", b.Name, "err", err)
+		}
 	}
-	return false
+	return res
 }
 
 func isDialError(err error) bool {
