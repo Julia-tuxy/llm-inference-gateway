@@ -56,6 +56,9 @@ type Health struct {
 	Timeout            Duration `yaml:"timeout"`
 	HealthyThreshold   int      `yaml:"healthy_threshold"`
 	UnhealthyThreshold int      `yaml:"unhealthy_threshold"`
+	// MetricsPath is vLLM's Prometheus endpoint, scraped for queue depth.
+	MetricsPath    string   `yaml:"metrics_path"`
+	ScrapeInterval Duration `yaml:"scrape_interval"`
 }
 
 // Routing configures backend selection.
@@ -65,6 +68,11 @@ type Routing struct {
 	// MaxAttempts bounds retries on connection failures (before any byte is
 	// sent to the client).
 	MaxAttempts int `yaml:"max_attempts"`
+	// QueueWeight is how many in-flight requests one queued vLLM request is
+	// worth in the least-load score.
+	QueueWeight float64 `yaml:"queue_weight"`
+	// MetricsStaleness is the age after which scraped vLLM stats are ignored.
+	MetricsStaleness Duration `yaml:"metrics_staleness"`
 }
 
 // Timeouts bounds how long a request may run end to end.
@@ -91,8 +99,15 @@ func Default() Config {
 			Timeout:            Duration(time.Second),
 			HealthyThreshold:   1,
 			UnhealthyThreshold: 3,
+			MetricsPath:        "/metrics",
+			ScrapeInterval:     Duration(250 * time.Millisecond),
 		},
-		Routing: Routing{Policy: "round-robin", MaxAttempts: 2},
+		Routing: Routing{
+			Policy:           "least-load",
+			MaxAttempts:      2,
+			QueueWeight:      1.0,
+			MetricsStaleness: Duration(2 * time.Second),
+		},
 	}
 }
 

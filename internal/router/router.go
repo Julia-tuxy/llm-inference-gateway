@@ -16,10 +16,12 @@ type Balancer interface {
 }
 
 // NewBalancer returns the balancer for a policy name.
-func NewBalancer(policy string) (Balancer, error) {
+func NewBalancer(policy string, ll LeastLoadOptions) (Balancer, error) {
 	switch policy {
-	case "", "round-robin":
+	case "round-robin":
 		return &RoundRobin{}, nil
+	case "", "least-load":
+		return NewLeastLoad(ll), nil
 	}
 	return nil, fmt.Errorf("unknown routing policy %q", policy)
 }

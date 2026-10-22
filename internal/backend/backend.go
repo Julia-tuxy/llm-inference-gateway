@@ -2,6 +2,7 @@
 package backend
 
 import (
+	"math"
 	"net/url"
 	"sync/atomic"
 	"time"
@@ -15,6 +16,11 @@ type Backend struct {
 
 	inflight atomic.Int64
 	healthy  atomic.Bool
+
+	// Engine stats scraped from vLLM /metrics, stored as float bits.
+	running   atomic.Uint64
+	waiting   atomic.Uint64
+	scrapedAt atomic.Int64 // unix nanos; 0 = never
 
 	// Health bookkeeping, owned by the prober goroutine.
 	consecOK, consecFail int
@@ -46,3 +52,21 @@ func (b *Backend) Healthy() bool { return b.healthy.Load() }
 
 // Routable reports whether traffic may be sent to this replica.
 func (b *Backend) Routable() bool { return b.Healthy() }
+
+// SetEngineStats records a fresh scrape of the replica's vLLM metrics.
+func (b *Backend) SetEngineStats(st EngineStats, at time.Time) {
+	b.running.Store(math.Float64bits(st.Running))
+	b.waiting.Store(math.Float64bits(st.Waiting))
+	b.scrapedAt.Store(at.UnixNano())
+}
+
+// EngineStats returns the last scraped stats and whether they are newer than
+// maxAge.
+func (b *Backend) EngineStats(maxAge time.Duration) (EngineStats, bool) {
+	at := b.scrapedAt.Load()
+	st := EngineStats{
+		Running: math.Float64frombits(b.running.Load()),
+		Waiting: math.Float64frombits(b.waiting.Load()),
+	}
+	return st, at != 0 && time.Since(time.Unix(0, at)) <= maxAge
+}

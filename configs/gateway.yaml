@@ -14,10 +14,14 @@ health:
   timeout: 1s
   healthy_threshold: 1
   unhealthy_threshold: 3
+  metrics_path: /metrics
+  scrape_interval: 250ms
 
 routing:
-  policy: round-robin
+  policy: least-load      # or round-robin
   max_attempts: 2
+  queue_weight: 1.0
+  metrics_staleness: 2s
 
 timeouts:
   default: 120s

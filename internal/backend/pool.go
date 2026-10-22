@@ -18,6 +18,11 @@ type HealthConfig struct {
 	Timeout            time.Duration
 	HealthyThreshold   int
 	UnhealthyThreshold int
+
+	// MetricsPath and ScrapeInterval control scraping of vLLM's Prometheus
+	// endpoint for queue depth. ScrapeInterval <= 0 disables scraping.
+	MetricsPath    string
+	ScrapeInterval time.Duration
 }
 
 // Pool is a named group of replicas (e.g. "stable" or "canary") whose
@@ -46,6 +51,9 @@ type member struct {
 func NewPool(name string, hc HealthConfig, client *http.Client, log *slog.Logger) *Pool {
 	if hc.Path == "" {
 		hc.Path = "/health"
+	}
+	if hc.MetricsPath == "" {
+		hc.MetricsPath = "/metrics"
 	}
 	if hc.HealthyThreshold <= 0 {
 		hc.HealthyThreshold = 1
@@ -90,6 +98,9 @@ func (p *Pool) SetTargets(ctx context.Context, targets []string) {
 		mctx, cancel := context.WithCancel(ctx)
 		p.backends[key] = &member{b: b, cancel: cancel}
 		go p.probeLoop(mctx, b)
+		if p.health.ScrapeInterval > 0 {
+			go p.scrapeLoop(mctx, b)
+		}
 		p.log.Info("backend added", "backend", key)
 	}
 	p.mu.Unlock()
@@ -193,4 +204,40 @@ func (p *Pool) checkHealth(ctx context.Context, b *Backend) bool {
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
+}
+
+func (p *Pool) scrapeLoop(ctx context.Context, b *Backend) {
+	t := time.NewTicker(p.health.ScrapeInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if !b.Healthy() {
+			continue
+		}
+		p.scrapeOnce(ctx, b)
+	}
+}
+
+func (p *Pool) scrapeOnce(ctx context.Context, b *Backend) {
+	ctx, cancel := context.WithTimeout(ctx, p.health.Timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.URL.JoinPath(p.health.MetricsPath).String(), nil)
+	if err != nil {
+		return
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return
+	}
+	if st, ok := ParseEngineStats(io.LimitReader(resp.Body, 4<<20)); ok {
+		b.SetEngineStats(st, time.Now())
+	}
 }

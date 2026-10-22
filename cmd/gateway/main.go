@@ -35,7 +35,10 @@ func main() {
 	client := &http.Client{Transport: proxy.NewTransport()}
 	probeClient := &http.Client{Transport: proxy.NewTransport()}
 
-	bal, err := router.NewBalancer(cfg.Routing.Policy)
+	bal, err := router.NewBalancer(cfg.Routing.Policy, router.LeastLoadOptions{
+		QueueWeight: cfg.Routing.QueueWeight,
+		Staleness:   cfg.Routing.MetricsStaleness.D(),
+	})
 	if err != nil {
 		log.Error("routing", "err", err)
 		os.Exit(1)
@@ -48,6 +51,8 @@ func main() {
 			Timeout:            cfg.Health.Timeout.D(),
 			HealthyThreshold:   cfg.Health.HealthyThreshold,
 			UnhealthyThreshold: cfg.Health.UnhealthyThreshold,
+			MetricsPath:        cfg.Health.MetricsPath,
+			ScrapeInterval:     cfg.Health.ScrapeInterval.D(),
 		}, probeClient, log)
 		p.SetTargets(ctx, pc.Static)
 		rt.Pools = append(rt.Pools, p)
