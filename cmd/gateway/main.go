@@ -14,6 +14,7 @@ import (
 
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/config"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/proxy"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
 )
@@ -58,12 +59,15 @@ func main() {
 		rt.Pools = append(rt.Pools, p)
 	}
 
+	met := metrics.New(func() []*backend.Pool { return rt.Pools })
+
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", proxy.New(rt, client, proxy.Options{
 		MaxBodySize:    cfg.MaxBodySize,
 		MaxAttempts:    cfg.Routing.MaxAttempts,
 		DefaultTimeout: cfg.Timeouts.Default.D(),
 		MaxTimeout:     cfg.Timeouts.Max.D(),
+		Metrics:        met,
 	}, log))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
@@ -82,7 +86,18 @@ func main() {
 			os.Exit(1)
 		}
 	}()
+	admin := http.NewServeMux()
+	admin.Handle("/metrics", met.Handler())
+	adminSrv := &http.Server{Addr: cfg.AdminListen, Handler: admin, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		log.Info("admin listening", "addr", cfg.AdminListen)
+		if err := adminSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("admin server", "err", err)
+		}
+	}()
+
 	<-ctx.Done()
+	_ = adminSrv.Close()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)

@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
 )
 
@@ -34,6 +37,7 @@ func upstream(h http.HandlerFunc) *httptest.Server {
 type harness struct {
 	gw   *httptest.Server
 	pool *backend.Pool
+	met  *metrics.Metrics
 }
 
 func newHarness(t *testing.T, opts Options, ups ...*httptest.Server) *harness {
@@ -59,9 +63,10 @@ func newHarness(t *testing.T, opts Options, ups ...*httptest.Server) *harness {
 	if opts.MaxBodySize == 0 {
 		opts.MaxBodySize = 1 << 20
 	}
+	opts.Metrics = metrics.New(func() []*backend.Pool { return rt.Pools })
 	gw := httptest.NewServer(New(rt, client, opts, quiet))
 	t.Cleanup(gw.Close)
-	return &harness{gw: gw, pool: pool}
+	return &harness{gw: gw, pool: pool, met: opts.Metrics}
 }
 
 func post(ctx context.Context, url string, hdr map[string]string) (*http.Response, error) {
@@ -142,6 +147,9 @@ func TestClientCancelPropagatesUpstream(t *testing.T) {
 		t.Fatal("upstream request was never cancelled")
 	}
 	waitInflightZero(t, h.pool)
+	waitMetric(t, func() float64 {
+		return testutil.ToFloat64(h.met.Cancellations.WithLabelValues("stable", "client_disconnect"))
+	}, 1)
 }
 
 func TestDeadlinePropagatesUpstream(t *testing.T) {
@@ -181,6 +189,9 @@ func TestDeadlinePropagatesUpstream(t *testing.T) {
 		t.Fatal("upstream not cancelled at deadline")
 	}
 	waitInflightZero(t, h.pool)
+	waitMetric(t, func() float64 {
+		return testutil.ToFloat64(h.met.Cancellations.WithLabelValues("stable", "deadline"))
+	}, 1)
 }
 
 func TestRetriesOnDialFailure(t *testing.T) {
@@ -236,6 +247,17 @@ func waitInflightZero(t *testing.T, p *backend.Pool) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("in-flight count stuck at %d", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func waitMetric(t *testing.T, get func() float64, want float64) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for get() != want {
+		if time.Now().After(deadline) {
+			t.Fatalf("metric = %v, want %v", get(), want)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

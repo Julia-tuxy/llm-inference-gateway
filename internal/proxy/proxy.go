@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
 )
 
@@ -21,6 +22,7 @@ type Options struct {
 	MaxAttempts    int
 	DefaultTimeout time.Duration
 	MaxTimeout     time.Duration
+	Metrics        *metrics.Metrics // optional
 }
 
 // Handler forwards OpenAI-compatible requests to a vLLM replica chosen by the
@@ -92,11 +94,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		res := h.forward(ctx, w, r, b, body, start)
 		if !res.retry {
+			h.observe(b, res, start)
 			return
 		}
+		h.opts.Metrics.ObserveRetry()
 		h.log.Warn("retrying on another backend", "backend", b.Name, "attempt", attempt)
 	}
 	http.Error(w, "upstream unavailable", http.StatusBadGateway)
+}
+
+func (h *Handler) observe(b *backend.Backend, res outcome, start time.Time) {
+	m := h.opts.Metrics
+	m.ObserveRequest(b.Pool, b.Name, res.status, res.ttft, time.Since(start))
+	switch res.status {
+	case StatusClientClosed:
+		m.ObserveCancel(b.Pool, "client_disconnect")
+	case http.StatusGatewayTimeout:
+		m.ObserveCancel(b.Pool, "deadline")
+	}
 }
 
 // forward sends one attempt to b under ctx.
