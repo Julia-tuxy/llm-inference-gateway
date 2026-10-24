@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/admission"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
@@ -22,7 +24,8 @@ type Options struct {
 	MaxAttempts    int
 	DefaultTimeout time.Duration
 	MaxTimeout     time.Duration
-	Metrics        *metrics.Metrics // optional
+	Metrics        *metrics.Metrics      // optional
+	Admission      *admission.Controller // optional; nil disables shedding
 }
 
 // Handler forwards OpenAI-compatible requests to a vLLM replica chosen by the
@@ -83,6 +86,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 
+	if h.opts.Admission != nil {
+		waitStart := time.Now()
+		release, err := h.opts.Admission.Acquire(ctx)
+		if err != nil {
+			h.shed(w, r, err)
+			return
+		}
+		defer release()
+		h.opts.Metrics.ObserveAdmissionWait(time.Since(waitStart))
+	}
+
 	tried := map[*backend.Backend]bool{}
 	for attempt := 1; attempt <= h.opts.MaxAttempts; attempt++ {
 		b := h.router.Pick(tried)
@@ -101,6 +115,29 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.log.Warn("retrying on another backend", "backend", b.Name, "attempt", attempt)
 	}
 	http.Error(w, "upstream unavailable", http.StatusBadGateway)
+}
+
+// shed rejects a request that admission control refused.
+func (h *Handler) shed(w http.ResponseWriter, r *http.Request, err error) {
+	var reason string
+	status := http.StatusTooManyRequests
+	switch {
+	case errors.Is(err, admission.ErrQueueFull):
+		reason = "queue_full"
+	case errors.Is(err, admission.ErrQueueTimeout):
+		reason = "queue_timeout"
+	case errors.Is(err, admission.ErrNoCapacity):
+		reason, status = "no_capacity", http.StatusServiceUnavailable
+	case r.Context().Err() != nil:
+		return // client gave up while queued
+	default: // our own deadline expired while queued
+		reason, status = "deadline", http.StatusGatewayTimeout
+	}
+	h.opts.Metrics.ObserveShed(reason)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", "1")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `{"error":{"message":"request shed by gateway: %s","type":"overloaded","code":%q}}`+"\n", err, reason)
 }
 
 func (h *Handler) observe(b *backend.Backend, res outcome, start time.Time) {

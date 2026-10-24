@@ -34,13 +34,14 @@ func (d Duration) MarshalYAML() (any, error) { return time.Duration(d).String(),
 
 // Config is the top-level gateway configuration.
 type Config struct {
-	Listen      string   `yaml:"listen"`
-	AdminListen string   `yaml:"admin_listen"`
-	Pools       []Pool   `yaml:"pools"`
-	Health      Health   `yaml:"health"`
-	Routing     Routing  `yaml:"routing"`
-	Timeouts    Timeouts `yaml:"timeouts"`
-	MaxBodySize int64    `yaml:"max_body_bytes"`
+	Listen      string    `yaml:"listen"`
+	AdminListen string    `yaml:"admin_listen"`
+	Pools       []Pool    `yaml:"pools"`
+	Health      Health    `yaml:"health"`
+	Routing     Routing   `yaml:"routing"`
+	Admission   Admission `yaml:"admission"`
+	Timeouts    Timeouts  `yaml:"timeouts"`
+	MaxBodySize int64     `yaml:"max_body_bytes"`
 }
 
 // Pool is a named group of vLLM replicas.
@@ -75,6 +76,19 @@ type Routing struct {
 	MetricsStaleness Duration `yaml:"metrics_staleness"`
 }
 
+// Admission configures load shedding.
+type Admission struct {
+	Enabled bool `yaml:"enabled"`
+	// MaxInflightPerBackend times the number of routable backends is the
+	// gateway-wide concurrency limit. Set it near vLLM's max_num_seqs so
+	// admitted work starts on the GPU promptly instead of queueing in vLLM.
+	MaxInflightPerBackend int `yaml:"max_inflight_per_backend"`
+	// MaxQueue bounds how many requests may wait for a slot.
+	MaxQueue int `yaml:"max_queue"`
+	// MaxQueueWait is how long a request may wait before being shed.
+	MaxQueueWait Duration `yaml:"max_queue_wait"`
+}
+
 // Timeouts bounds how long a request may run end to end.
 type Timeouts struct {
 	// Default is applied when the client does not send a deadline.
@@ -101,6 +115,12 @@ func Default() Config {
 			UnhealthyThreshold: 3,
 			MetricsPath:        "/metrics",
 			ScrapeInterval:     Duration(250 * time.Millisecond),
+		},
+		Admission: Admission{
+			Enabled:               true,
+			MaxInflightPerBackend: 16,
+			MaxQueue:              64,
+			MaxQueueWait:          Duration(time.Second),
 		},
 		Routing: Routing{
 			Policy:           "least-load",
@@ -141,6 +161,9 @@ func (c Config) Validate() error {
 	}
 	if c.Routing.MaxAttempts < 1 {
 		return fmt.Errorf("routing.max_attempts must be >= 1")
+	}
+	if c.Admission.Enabled && (c.Admission.MaxInflightPerBackend < 1 || c.Admission.MaxQueue < 0 || c.Admission.MaxQueueWait < 0) {
+		return fmt.Errorf("admission: need max_inflight_per_backend >= 1 and non-negative queue settings")
 	}
 	if c.Timeouts.Default <= 0 || c.Timeouts.Max < c.Timeouts.Default {
 		return fmt.Errorf("timeouts: need 0 < default <= max")

@@ -14,6 +14,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/admission"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
@@ -260,5 +261,66 @@ func waitMetric(t *testing.T, get func() float64, want float64) {
 			t.Fatalf("metric = %v, want %v", get(), want)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestShedsWith429WhenSaturated(t *testing.T) {
+	release := make(chan struct{})
+	up := upstream(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		fmt.Fprint(w, "ok")
+	})
+	defer up.Close()
+	defer close(release)
+	adm := admission.New(1, 1, 100*time.Millisecond)
+	h := newHarness(t, Options{Admission: adm}, up)
+
+	// Occupy the only slot.
+	go func() {
+		if resp, err := post(context.Background(), h.gw.URL, nil); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	for adm.Stats().Inflight != 1 {
+		time.Sleep(time.Millisecond)
+	}
+
+	// Next request queues, then is shed after max_queue_wait.
+	start := time.Now()
+	resp, err := post(context.Background(), h.gw.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("status %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if el := time.Since(start); el < 100*time.Millisecond {
+		t.Fatalf("shed too early (%v); should have queued first", el)
+	}
+	if got := testutil.ToFloat64(h.met.Shed.WithLabelValues("queue_timeout")); got != 1 {
+		t.Fatalf("shed metric %v", got)
+	}
+
+	// Fill the queue too: an extra request is rejected immediately.
+	go func() {
+		if resp, err := post(context.Background(), h.gw.URL, nil); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	for adm.Stats().Queued != 1 {
+		time.Sleep(time.Millisecond)
+	}
+	start = time.Now()
+	resp, err = post(context.Background(), h.gw.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests || time.Since(start) > 50*time.Millisecond {
+		t.Fatalf("queue_full: status %d after %v", resp.StatusCode, time.Since(start))
 	}
 }

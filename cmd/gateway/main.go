@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/admission"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/config"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
@@ -45,6 +46,20 @@ func main() {
 		os.Exit(1)
 	}
 	rt := &router.Router{Balancer: bal}
+
+	// Admission limit tracks serving capacity: per-backend slots times the
+	// number of routable replicas.
+	var adm *admission.Controller
+	if cfg.Admission.Enabled {
+		adm = admission.New(0, cfg.Admission.MaxQueue, cfg.Admission.MaxQueueWait.D())
+	}
+	onChange := func() {
+		n := rt.RoutableCount()
+		if adm != nil {
+			adm.SetLimit(n * cfg.Admission.MaxInflightPerBackend)
+		}
+		log.Info("routable backends changed", "count", n)
+	}
 	for _, pc := range cfg.Pools {
 		p := backend.NewPool(pc.Name, backend.HealthConfig{
 			Path:               cfg.Health.Path,
@@ -55,11 +70,20 @@ func main() {
 			MetricsPath:        cfg.Health.MetricsPath,
 			ScrapeInterval:     cfg.Health.ScrapeInterval.D(),
 		}, probeClient, log)
-		p.SetTargets(ctx, pc.Static)
+		p.OnChange = onChange
 		rt.Pools = append(rt.Pools, p)
+	}
+	for i, pc := range cfg.Pools {
+		rt.Pools[i].SetTargets(ctx, pc.Static)
 	}
 
 	met := metrics.New(func() []*backend.Pool { return rt.Pools })
+	if adm != nil {
+		met.RegisterAdmission(func() (int, int, int) {
+			s := adm.Stats()
+			return s.Limit, s.Inflight, s.Queued
+		})
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", proxy.New(rt, client, proxy.Options{
@@ -68,6 +92,7 @@ func main() {
 		DefaultTimeout: cfg.Timeouts.Default.D(),
 		MaxTimeout:     cfg.Timeouts.Max.D(),
 		Metrics:        met,
+		Admission:      adm,
 	}, log))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {

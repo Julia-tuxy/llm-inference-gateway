@@ -29,6 +29,8 @@ type Metrics struct {
 	Duration      *prometheus.HistogramVec
 	Cancellations *prometheus.CounterVec
 	Retries       prometheus.Counter
+	Shed          *prometheus.CounterVec
+	AdmissionWait prometheus.Histogram
 }
 
 // New creates and registers all collectors. pools is used to export
@@ -60,13 +62,54 @@ func New(pools func() []*backend.Pool) *Metrics {
 			Help: "Requests retried on another backend after a connection failure.",
 		}),
 	}
+	m.Shed = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_shed_total",
+		Help: "Requests rejected by admission control, by reason (queue_full, queue_timeout, no_capacity).",
+	}, []string{"reason"})
+	m.AdmissionWait = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "gateway_admission_wait_seconds",
+		Help:    "Time admitted requests spent in the admission queue.",
+		Buckets: LatencyBuckets,
+	})
 	reg.MustRegister(
+		m.Shed, m.AdmissionWait,
 		m.Requests, m.TTFT, m.Duration, m.Cancellations, m.Retries,
 		&backendCollector{pools: pools},
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
 	return m
+}
+
+// RegisterAdmission exports admission controller gauges read at scrape time.
+func (m *Metrics) RegisterAdmission(stats func() (limit, inflight, queued int)) {
+	gauge := func(name, help string, pick func(l, i, q int) int) prometheus.Collector {
+		return prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: name, Help: help}, func() float64 {
+			l, i, q := stats()
+			return float64(pick(l, i, q))
+		})
+	}
+	m.Registry.MustRegister(
+		gauge("gateway_admission_limit", "Current gateway-wide concurrency limit.", func(l, _, _ int) int { return l }),
+		gauge("gateway_admission_inflight", "Requests currently admitted.", func(_, i, _ int) int { return i }),
+		gauge("gateway_admission_queue_depth", "Requests waiting for admission.", func(_, _, q int) int { return q }),
+	)
+}
+
+// ObserveShed records a shed request.
+func (m *Metrics) ObserveShed(reason string) {
+	if m == nil {
+		return
+	}
+	m.Shed.WithLabelValues(reason).Inc()
+}
+
+// ObserveAdmissionWait records queueing time of an admitted request.
+func (m *Metrics) ObserveAdmissionWait(d time.Duration) {
+	if m == nil {
+		return
+	}
+	m.AdmissionWait.Observe(d.Seconds())
 }
 
 // Handler serves the registry.

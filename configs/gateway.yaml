@@ -23,6 +23,12 @@ routing:
   queue_weight: 1.0
   metrics_staleness: 2s
 
+admission:
+  enabled: true
+  max_inflight_per_backend: 16   # ~ vLLM max_num_seqs
+  max_queue: 64
+  max_queue_wait: 1s
+
 timeouts:
   default: 120s
   max: 600s
