@@ -95,3 +95,33 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(2 * time.Millisecond)
 	}
 }
+
+func TestKVCacheLimitsAdmission(t *testing.T) {
+	cfg := fast()
+	cfg.Slots = 8
+	cfg.KVCacheTokens = 100
+	s := New(cfg)
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	// 200 chars ~ 50 prompt tokens + 40 max_tokens = 90 tokens of KV cache.
+	big := `{"prompt":"` + strings.Repeat("x", 200) + `","max_tokens":40,"stream":true}`
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	resp, err := gen(ctx, ts.URL, big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	// A second big request does not fit even though slots are free.
+	go func() {
+		if r, err := gen(ctx, ts.URL, big); err == nil {
+			r.Body.Close()
+		}
+	}()
+	waitFor(t, func() bool { return s.Stats().Waiting == 1 && s.Stats().Running == 1 })
+	resp.Body.Close() // first finishes/aborts -> second is admitted
+	waitFor(t, func() bool { return s.Stats().Waiting == 0 && s.Stats().Running == 1 })
+}

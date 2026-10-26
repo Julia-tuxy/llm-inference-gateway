@@ -5,8 +5,9 @@
 // The model is deliberately simple but captures the dynamics that matter to a
 // router:
 //
-//   - A replica runs at most Slots sequences at once (vLLM's max_num_seqs).
-//     Extra requests wait in a FIFO queue (vllm:num_requests_waiting).
+//   - A replica runs at most Slots sequences at once (vLLM's max_num_seqs),
+//     and only as many as fit in its KV cache (KVCacheTokens). Extra requests
+//     wait in a FCFS queue (vllm:num_requests_waiting).
 //   - Prefill is compute bound and is serialized per replica; its cost scales
 //     with prompt length. A long prompt therefore delays the first token of
 //     every request that arrives behind it on the same replica.
@@ -31,6 +32,8 @@ type Config struct {
 	Model string
 	// Slots is the maximum number of concurrently running sequences.
 	Slots int
+	// KVCacheTokens is the KV-cache capacity in tokens; 0 means unlimited.
+	KVCacheTokens int
 	// PrefillPerToken is the prefill cost of one prompt token.
 	PrefillPerToken time.Duration
 	// DecodeStep is the time per output token with an empty batch.
@@ -47,6 +50,7 @@ func DefaultConfig() Config {
 	return Config{
 		Model:           "mock-llm",
 		Slots:           16,
+		KVCacheTokens:   16384,
 		PrefillPerToken: 150 * time.Microsecond,
 		DecodeStep:      8 * time.Millisecond,
 		DecodeSlowdown:  0.5,
@@ -57,11 +61,9 @@ func DefaultConfig() Config {
 type Server struct {
 	cfg     Config
 	started time.Time
-	slots   chan struct{}
+	sched   *scheduler
 	prefill sync.Mutex
 
-	running   atomic.Int64
-	waiting   atomic.Int64
 	success   atomic.Int64
 	aborted   atomic.Int64
 	genTokens atomic.Int64
@@ -76,7 +78,7 @@ func New(cfg Config) *Server {
 	if cfg.Model == "" {
 		cfg.Model = "mock-llm"
 	}
-	return &Server{cfg: cfg, started: time.Now(), slots: make(chan struct{}, cfg.Slots)}
+	return &Server{cfg: cfg, started: time.Now(), sched: &scheduler{maxSeqs: cfg.Slots, kvCap: cfg.KVCacheTokens}}
 }
 
 // Handler returns the HTTP handler exposing the vLLM-compatible API.
@@ -92,13 +94,14 @@ func (s *Server) Handler() http.Handler {
 
 // Stats is a snapshot of the replica's counters.
 type Stats struct {
-	Running, Waiting, Success, Aborted, GeneratedTokens int64
+	Running, Waiting, KVUsed, Success, Aborted, GeneratedTokens int64
 }
 
 // Stats returns current counters.
 func (s *Server) Stats() Stats {
+	run, wait, kv := s.sched.stats()
 	return Stats{
-		Running: s.running.Load(), Waiting: s.waiting.Load(), Success: s.success.Load(),
+		Running: int64(run), Waiting: int64(wait), KVUsed: int64(kv), Success: s.success.Load(),
 		Aborted: s.aborted.Load(), GeneratedTokens: s.genTokens.Load(),
 	}
 }
@@ -119,10 +122,16 @@ func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	m := s.cfg.Model
+	run, wait, kv := s.sched.stats()
+	usage := 0.0
+	if s.cfg.KVCacheTokens > 0 {
+		usage = float64(kv) / float64(s.cfg.KVCacheTokens)
+	}
 	fmt.Fprintf(w, "# HELP vllm:num_requests_running Number of requests currently running on GPU.\n# TYPE vllm:num_requests_running gauge\n")
-	fmt.Fprintf(w, "vllm:num_requests_running{model_name=%q} %d\n", m, s.running.Load())
+	fmt.Fprintf(w, "vllm:num_requests_running{model_name=%q} %d\n", m, run)
 	fmt.Fprintf(w, "# HELP vllm:num_requests_waiting Number of requests waiting to be processed.\n# TYPE vllm:num_requests_waiting gauge\n")
-	fmt.Fprintf(w, "vllm:num_requests_waiting{model_name=%q} %d\n", m, s.waiting.Load())
+	fmt.Fprintf(w, "vllm:num_requests_waiting{model_name=%q} %d\n", m, wait)
+	fmt.Fprintf(w, "# TYPE vllm:gpu_cache_usage_perc gauge\nvllm:gpu_cache_usage_perc{model_name=%q} %.4f\n", m, usage)
 	fmt.Fprintf(w, "# TYPE vllm:request_success_total counter\nvllm:request_success_total{model_name=%q} %d\n", m, s.success.Load())
 	fmt.Fprintf(w, "# TYPE vllm:generation_tokens_total counter\nvllm:generation_tokens_total{model_name=%q} %d\n", m, s.genTokens.Load())
 	fmt.Fprintf(w, "# TYPE vllm:prompt_tokens_total counter\nvllm:prompt_tokens_total{model_name=%q} %d\n", m, s.promptTok.Load())
@@ -185,21 +194,13 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request, chat boo
 	promptTokens := EstimateTokens(req.promptChars())
 	ctx := r.Context()
 
-	// Admission into the running batch.
-	s.waiting.Add(1)
-	select {
-	case s.slots <- struct{}{}:
-		s.waiting.Add(-1)
-	case <-ctx.Done():
-		s.waiting.Add(-1)
+	// Admission into the running batch (FCFS, slot + KV-cache bound).
+	release, err := s.sched.admit(ctx, promptTokens+req.MaxTokens)
+	if err != nil {
 		s.aborted.Add(1)
 		return
 	}
-	s.running.Add(1)
-	defer func() {
-		s.running.Add(-1)
-		<-s.slots
-	}()
+	defer release()
 
 	// Prefill: serialized compute on the "GPU".
 	s.prefill.Lock()
@@ -221,7 +222,7 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request, chat boo
 	var text strings.Builder
 	for i := 0; i < req.MaxTokens; i++ {
 		if i > 0 {
-			step := float64(s.cfg.DecodeStep) * (1 + s.cfg.DecodeSlowdown*float64(s.running.Load())/float64(s.cfg.Slots))
+			step := float64(s.cfg.DecodeStep) * (1 + s.cfg.DecodeSlowdown*float64(s.runningNow())/float64(s.cfg.Slots))
 			if err := sleepCtx(ctx, time.Duration(step)); err != nil {
 				s.aborted.Add(1)
 				return
@@ -284,4 +285,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func (s *Server) runningNow() int {
+	run, _, _ := s.sched.stats()
+	return run
 }
