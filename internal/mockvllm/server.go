@@ -42,6 +42,13 @@ type Config struct {
 	DecodeSlowdown float64
 	// StartupDelay is how long /health returns 503 after start.
 	StartupDelay time.Duration
+	// ColdStartRequests is how many initial requests pay ColdStartPenalty on
+	// top of prefill. It models CUDA-graph capture, torch.compile and memory
+	// pool growth on a fresh vLLM process: /health is already 200, but the
+	// first generations are dramatically slower and, because the GPU is busy,
+	// everything queued behind them waits too.
+	ColdStartRequests int
+	ColdStartPenalty  time.Duration
 }
 
 // DefaultConfig returns a configuration roughly shaped like a 7-8B model on a
@@ -59,10 +66,11 @@ func DefaultConfig() Config {
 
 // Server is a simulated vLLM replica.
 type Server struct {
-	cfg     Config
-	started time.Time
-	sched   *scheduler
-	prefill sync.Mutex
+	cfg      Config
+	started  time.Time
+	sched    *scheduler
+	prefill  sync.Mutex
+	coldLeft int // guarded by prefill
 
 	success   atomic.Int64
 	aborted   atomic.Int64
@@ -78,7 +86,12 @@ func New(cfg Config) *Server {
 	if cfg.Model == "" {
 		cfg.Model = "mock-llm"
 	}
-	return &Server{cfg: cfg, started: time.Now(), sched: &scheduler{maxSeqs: cfg.Slots, kvCap: cfg.KVCacheTokens}}
+	return &Server{
+		cfg:      cfg,
+		started:  time.Now(),
+		sched:    &scheduler{maxSeqs: cfg.Slots, kvCap: cfg.KVCacheTokens},
+		coldLeft: cfg.ColdStartRequests,
+	}
 }
 
 // Handler returns the HTTP handler exposing the vLLM-compatible API.
@@ -204,7 +217,15 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request, chat boo
 
 	// Prefill: serialized compute on the "GPU".
 	s.prefill.Lock()
-	err = sleepCtx(ctx, time.Duration(promptTokens)*s.cfg.PrefillPerToken)
+	cost := time.Duration(promptTokens) * s.cfg.PrefillPerToken
+	cold := s.coldLeft > 0
+	if cold {
+		cost += s.cfg.ColdStartPenalty
+	}
+	err = sleepCtx(ctx, cost)
+	if cold && err == nil {
+		s.coldLeft--
+	}
 	s.prefill.Unlock()
 	if err != nil {
 		s.aborted.Add(1)

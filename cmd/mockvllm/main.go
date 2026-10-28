@@ -20,6 +20,8 @@ func main() {
 	flag.DurationVar(&cfg.DecodeStep, "decode-step", cfg.DecodeStep, "decode time per output token at empty batch")
 	flag.Float64Var(&cfg.DecodeSlowdown, "decode-slowdown", cfg.DecodeSlowdown, "decode step slowdown at full batch")
 	flag.DurationVar(&cfg.StartupDelay, "startup-delay", cfg.StartupDelay, "time /health reports 503 after start")
+	flag.IntVar(&cfg.ColdStartRequests, "cold-start-requests", cfg.ColdStartRequests, "initial requests that pay the cold-start penalty")
+	flag.DurationVar(&cfg.ColdStartPenalty, "cold-start-penalty", cfg.ColdStartPenalty, "extra latency per cold-start request")
 	flag.Parse()
 
 	s := mockvllm.New(cfg)

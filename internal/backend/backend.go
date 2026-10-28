@@ -17,6 +17,13 @@ type Backend struct {
 	inflight atomic.Int64
 	healthy  atomic.Bool
 
+	// Warm-up gating: when requireWarm is set the replica only becomes
+	// routable after a warm-up probe has succeeded since it last became
+	// healthy.
+	requireWarm bool
+	warm        atomic.Bool
+	warming     atomic.Bool
+
 	// Engine stats scraped from vLLM /metrics, stored as float bits.
 	running   atomic.Uint64
 	waiting   atomic.Uint64
@@ -50,8 +57,13 @@ func (b *Backend) Acquire() (release func()) {
 // Healthy reports whether the replica passes health checks.
 func (b *Backend) Healthy() bool { return b.healthy.Load() }
 
+// Warm reports whether the replica has passed its warm-up probe.
+func (b *Backend) Warm() bool { return b.warm.Load() }
+
 // Routable reports whether traffic may be sent to this replica.
-func (b *Backend) Routable() bool { return b.Healthy() }
+func (b *Backend) Routable() bool {
+	return b.Healthy() && (!b.requireWarm || b.Warm())
+}
 
 // SetEngineStats records a fresh scrape of the replica's vLLM metrics.
 func (b *Backend) SetEngineStats(st EngineStats, at time.Time) {

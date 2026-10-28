@@ -3,6 +3,7 @@
 #
 #   scripts/bench.sh routing   # round-robin vs least-load at fixed QPS
 #   scripts/bench.sh spike     # 3x traffic spike, admission control off vs on
+#   scripts/bench.sh coldstart # cold replica joins mid-run, warm-up gating off vs on
 #   scripts/bench.sh all
 #
 # Tunables (env): REPLICAS, SLOTS, QPS, BASE_QPS, DURATION, SEED, LONG_FRAC
@@ -49,22 +50,26 @@ start_mocks() {
   for i in $(seq 1 "$REPLICAS"); do wait_http "http://localhost:$((MOCK_BASE_PORT + i))/health"; done
 }
 
-# start_gateway <policy> <admission:true|false>
+# start_gateway <policy> <admission:true|false> [warmup:true|false]
+# GW_REPLICAS (default REPLICAS) controls how many backends are configured.
 start_gateway() {
-  local cfg="$RAW/gateway-$1-$2.yaml"
+  local warm=${3:-false}
+  local n=${GW_REPLICAS:-$REPLICAS}
+  local cfg="$RAW/gateway-$1-$2-$warm.yaml"
   {
     echo "listen: \":$GW_PORT\""
     echo "admin_listen: \":$ADMIN_PORT\""
     echo "pools:"
     echo "  - name: stable"
     echo "    static:"
-    for i in $(seq 1 "$REPLICAS"); do echo "      - \"http://localhost:$((MOCK_BASE_PORT + i))\""; done
+    for i in $(seq 1 "$n"); do echo "      - \"http://localhost:$((MOCK_BASE_PORT + i))\""; done
     echo "health: {interval: 1s, timeout: 1s, scrape_interval: 100ms}"
     echo "routing: {policy: $1, max_attempts: 2, queue_weight: 1.0, metrics_staleness: 1s}"
     echo "admission: {enabled: $2, max_inflight_per_backend: $PER_BACKEND, max_queue: $MAX_QUEUE, max_queue_wait: $MAX_QUEUE_WAIT}"
+    echo "warmup: {enabled: $warm, prompt_tokens: [16, 512, 2048], max_tokens: 4, timeout: 60s}"
     echo "timeouts: {default: 120s, max: 600s}"
   } >"$cfg"
-  ./bin/gateway -config "$cfg" >"$RAW/gateway-$1-$2.log" 2>&1 &
+  ./bin/gateway -config "$cfg" >"$RAW/gateway-$1-$2-$warm.log" 2>&1 &
   GW_PID=$!
   PIDS+=($GW_PID)
   wait_http "http://localhost:$GW_PORT/readyz"
@@ -119,11 +124,32 @@ bench_spike() {
   cleanup; PIDS=()
 }
 
+bench_coldstart() {
+  local qps=${COLD_QPS:-15} join_after=${JOIN_AFTER:-15}
+  echo ">> coldstart: 3 warm replicas at $qps QPS; a cold 4th joins after ${join_after}s"
+  {
+    echo "### Cold replica joins mid-run ($qps QPS, least-load; 4th replica: 3 cold requests x 3s penalty)"
+    echo
+    header
+    for warm in false true; do
+      REPLICAS=3 start_mocks
+      GW_REPLICAS=4 start_gateway least-load false "$warm"
+      ( sleep "$join_after"; exec ./bin/mockvllm -addr ":$((MOCK_BASE_PORT + 4))" -slots "$SLOTS" \
+          -cold-start-requests 3 -cold-start-penalty 3s >"$RAW/mock4-cold.log" 2>&1 ) &
+      PIDS+=($!)
+      loadgen "warmup-gating-$warm" "run:$DURATION@$qps"
+      cleanup; PIDS=()
+    done
+    echo
+  } | tee -a "$RAW/results.md"
+}
+
 : >"$RAW/results.md"
 case "${1:-all}" in
   routing) bench_routing ;;
   spike) bench_spike ;;
-  all) bench_routing; bench_spike ;;
-  *) echo "usage: $0 [routing|spike|all]"; exit 2 ;;
+  coldstart) bench_coldstart ;;
+  all) bench_routing; bench_spike; bench_coldstart ;;
+  *) echo "usage: $0 [routing|spike|coldstart|all]"; exit 2 ;;
 esac
 echo ">> results in $RAW/results.md"

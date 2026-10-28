@@ -40,6 +40,7 @@ type Config struct {
 	Health      Health    `yaml:"health"`
 	Routing     Routing   `yaml:"routing"`
 	Admission   Admission `yaml:"admission"`
+	Warmup      Warmup    `yaml:"warmup"`
 	Timeouts    Timeouts  `yaml:"timeouts"`
 	MaxBodySize int64     `yaml:"max_body_bytes"`
 }
@@ -89,6 +90,16 @@ type Admission struct {
 	MaxQueueWait Duration `yaml:"max_queue_wait"`
 }
 
+// Warmup configures inference warm-up gating of new or recovered replicas.
+type Warmup struct {
+	Enabled bool `yaml:"enabled"`
+	// Model to request; empty means discover from /v1/models.
+	Model        string   `yaml:"model"`
+	PromptTokens []int    `yaml:"prompt_tokens"`
+	MaxTokens    int      `yaml:"max_tokens"`
+	Timeout      Duration `yaml:"timeout"`
+}
+
 // Timeouts bounds how long a request may run end to end.
 type Timeouts struct {
 	// Default is applied when the client does not send a deadline.
@@ -121,6 +132,12 @@ func Default() Config {
 			MaxInflightPerBackend: 16,
 			MaxQueue:              64,
 			MaxQueueWait:          Duration(time.Second),
+		},
+		Warmup: Warmup{
+			Enabled:      true,
+			PromptTokens: []int{16, 512, 2048},
+			MaxTokens:    8,
+			Timeout:      Duration(120 * time.Second),
 		},
 		Routing: Routing{
 			Policy:           "least-load",

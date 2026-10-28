@@ -31,6 +31,8 @@ type Metrics struct {
 	Retries       prometheus.Counter
 	Shed          *prometheus.CounterVec
 	AdmissionWait prometheus.Histogram
+	Warmups       *prometheus.CounterVec
+	WarmupTime    prometheus.Histogram
 }
 
 // New creates and registers all collectors. pools is used to export
@@ -71,7 +73,17 @@ func New(pools func() []*backend.Pool) *Metrics {
 		Help:    "Time admitted requests spent in the admission queue.",
 		Buckets: LatencyBuckets,
 	})
+	m.Warmups = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_backend_warmups_total",
+		Help: "Backend warm-up probe attempts by result.",
+	}, []string{"pool", "result"})
+	m.WarmupTime = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "gateway_backend_warmup_seconds",
+		Help:    "Duration of backend warm-up probes.",
+		Buckets: LatencyBuckets,
+	})
 	reg.MustRegister(
+		m.Warmups, m.WarmupTime,
 		m.Shed, m.AdmissionWait,
 		m.Requests, m.TTFT, m.Duration, m.Cancellations, m.Retries,
 		&backendCollector{pools: pools},
@@ -145,6 +157,19 @@ func (m *Metrics) ObserveRetry() {
 	m.Retries.Inc()
 }
 
+// ObserveWarmup records a backend warm-up attempt.
+func (m *Metrics) ObserveWarmup(pool string, d time.Duration, err error) {
+	if m == nil {
+		return
+	}
+	result := "success"
+	if err != nil {
+		result = "failure"
+	}
+	m.Warmups.WithLabelValues(pool, result).Inc()
+	m.WarmupTime.Observe(d.Seconds())
+}
+
 var (
 	descInflight = prometheus.NewDesc("gateway_backend_inflight_requests",
 		"Requests the gateway currently has open against the backend.", []string{"pool", "backend"}, nil)
@@ -152,6 +177,8 @@ var (
 		"1 if the backend currently receives traffic.", []string{"pool", "backend"}, nil)
 	descWaiting = prometheus.NewDesc("gateway_backend_vllm_waiting",
 		"Last scraped vllm:num_requests_waiting.", []string{"pool", "backend"}, nil)
+	descWarm = prometheus.NewDesc("gateway_backend_warm",
+		"1 if the backend has passed its warm-up probe.", []string{"pool", "backend"}, nil)
 	descRunning = prometheus.NewDesc("gateway_backend_vllm_running",
 		"Last scraped vllm:num_requests_running.", []string{"pool", "backend"}, nil)
 )
@@ -164,6 +191,7 @@ func (c *backendCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- descUp
 	ch <- descWaiting
 	ch <- descRunning
+	ch <- descWarm
 }
 
 func (c *backendCollector) Collect(ch chan<- prometheus.Metric) {
@@ -175,6 +203,11 @@ func (c *backendCollector) Collect(ch chan<- prometheus.Metric) {
 			}
 			ch <- prometheus.MustNewConstMetric(descInflight, prometheus.GaugeValue, float64(b.Inflight()), p.Name, b.Name)
 			ch <- prometheus.MustNewConstMetric(descUp, prometheus.GaugeValue, up, p.Name, b.Name)
+			warm := 0.0
+			if b.Warm() {
+				warm = 1
+			}
+			ch <- prometheus.MustNewConstMetric(descWarm, prometheus.GaugeValue, warm, p.Name, b.Name)
 			if st, ok := b.EngineStats(time.Hour); ok {
 				ch <- prometheus.MustNewConstMetric(descWaiting, prometheus.GaugeValue, st.Waiting, p.Name, b.Name)
 				ch <- prometheus.MustNewConstMetric(descRunning, prometheus.GaugeValue, st.Running, p.Name, b.Name)

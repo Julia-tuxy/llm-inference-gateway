@@ -125,3 +125,29 @@ func TestKVCacheLimitsAdmission(t *testing.T) {
 	resp.Body.Close() // first finishes/aborts -> second is admitted
 	waitFor(t, func() bool { return s.Stats().Waiting == 0 && s.Stats().Running == 1 })
 }
+
+func TestColdStartPenalty(t *testing.T) {
+	cfg := fast()
+	cfg.ColdStartRequests = 2
+	cfg.ColdStartPenalty = 100 * time.Millisecond
+	ts := httptest.NewServer(New(cfg).Handler())
+	defer ts.Close()
+
+	if resp, _ := http.Get(ts.URL + "/health"); resp.StatusCode != 200 {
+		t.Fatal("cold replica should already report healthy")
+	}
+	var lat []time.Duration
+	for i := 0; i < 3; i++ {
+		start := time.Now()
+		resp, err := gen(context.Background(), ts.URL, `{"prompt":"x","max_tokens":1}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		lat = append(lat, time.Since(start))
+	}
+	if lat[0] < 100*time.Millisecond || lat[1] < 100*time.Millisecond || lat[2] > 50*time.Millisecond {
+		t.Fatalf("latencies %v", lat)
+	}
+}

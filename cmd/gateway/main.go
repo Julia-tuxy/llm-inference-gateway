@@ -18,6 +18,7 @@ import (
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/proxy"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/router"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/warmup"
 )
 
 func main() {
@@ -46,6 +47,20 @@ func main() {
 		os.Exit(1)
 	}
 	rt := &router.Router{Balancer: bal}
+	met := metrics.New(func() []*backend.Pool { return rt.Pools })
+
+	var warmFn func(context.Context, *backend.Backend) error
+	if cfg.Warmup.Enabled {
+		wc := warmup.Config{
+			Model:        cfg.Warmup.Model,
+			PromptTokens: cfg.Warmup.PromptTokens,
+			MaxTokens:    cfg.Warmup.MaxTokens,
+			Timeout:      cfg.Warmup.Timeout.D(),
+		}
+		warmFn = func(ctx context.Context, b *backend.Backend) error {
+			return warmup.Run(ctx, client, b.URL, wc)
+		}
+	}
 
 	// Admission limit tracks serving capacity: per-backend slots times the
 	// number of routable replicas.
@@ -71,13 +86,14 @@ func main() {
 			ScrapeInterval:     cfg.Health.ScrapeInterval.D(),
 		}, probeClient, log)
 		p.OnChange = onChange
+		p.Warmup = warmFn
+		p.OnWarmup = func(b *backend.Backend, d time.Duration, err error) { met.ObserveWarmup(b.Pool, d, err) }
 		rt.Pools = append(rt.Pools, p)
 	}
 	for i, pc := range cfg.Pools {
 		rt.Pools[i].SetTargets(ctx, pc.Static)
 	}
 
-	met := metrics.New(func() []*backend.Pool { return rt.Pools })
 	if adm != nil {
 		met.RegisterAdmission(func() (int, int, int) {
 			s := adm.Stats()

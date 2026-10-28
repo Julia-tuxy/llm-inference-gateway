@@ -29,6 +29,15 @@ admission:
   max_queue: 64
   max_queue_wait: 1s
 
+# A replica is routable only after these warm-up generations succeed, not
+# merely when /health turns 200.
+warmup:
+  enabled: true
+  model: ""                 # discover from /v1/models
+  prompt_tokens: [16, 512, 2048]
+  max_tokens: 8
+  timeout: 120s
+
 timeouts:
   default: 120s
   max: 600s

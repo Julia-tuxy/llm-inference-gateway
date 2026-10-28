@@ -40,6 +40,11 @@ type Pool struct {
 
 	// OnChange, if set, is called whenever the set of routable backends changes.
 	OnChange func()
+
+	// Warmup, if set, must succeed for a replica after it becomes healthy and
+	// before it is routable. OnWarmup observes each attempt.
+	Warmup   func(ctx context.Context, b *Backend) error
+	OnWarmup func(b *Backend, d time.Duration, err error)
 }
 
 type member struct {
@@ -95,6 +100,7 @@ func (p *Pool) SetTargets(ctx context.Context, targets []string) {
 			continue
 		}
 		b := NewBackend(p.Name, u)
+		b.requireWarm = p.Warmup != nil
 		mctx, cancel := context.WithCancel(ctx)
 		p.backends[key] = &member{b: b, cancel: cancel}
 		go p.probeLoop(mctx, b)
@@ -185,9 +191,40 @@ func (p *Pool) probeOnce(ctx context.Context, b *Backend) {
 	}
 	if now := b.Healthy(); now != was {
 		b.lastChange = time.Now()
+		if !now {
+			// The process may restart while unhealthy; demand a fresh
+			// warm-up before it serves traffic again.
+			b.warm.Store(false)
+		}
 		p.log.Info("backend health changed", "backend", b.Name, "healthy", now)
 		p.rebuild()
 	}
+	if b.Healthy() && b.requireWarm && !b.Warm() && b.warming.CompareAndSwap(false, true) {
+		go p.warm(ctx, b)
+	}
+}
+
+func (p *Pool) warm(ctx context.Context, b *Backend) {
+	defer b.warming.Store(false)
+	start := time.Now()
+	p.log.Info("warming backend", "backend", b.Name)
+	err := p.Warmup(ctx, b)
+	d := time.Since(start)
+	if p.OnWarmup != nil {
+		p.OnWarmup(b, d, err)
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			p.log.Warn("backend warm-up failed; will retry", "backend", b.Name, "err", err, "took", d.String())
+		}
+		return
+	}
+	if !b.Healthy() {
+		return // went unhealthy meanwhile; warm again once it recovers
+	}
+	b.warm.Store(true)
+	p.log.Info("backend warm", "backend", b.Name, "took", d.String())
+	p.rebuild()
 }
 
 func (p *Pool) checkHealth(ctx context.Context, b *Backend) bool {
