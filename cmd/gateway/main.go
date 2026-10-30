@@ -6,9 +6,11 @@ import (
 	"errors"
 	"flag"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -91,7 +93,18 @@ func main() {
 		rt.Pools = append(rt.Pools, p)
 	}
 	for i, pc := range cfg.Pools {
-		rt.Pools[i].SetTargets(ctx, pc.Static)
+		d := &backend.Discoverer{
+			Pool:     rt.Pools[i],
+			Static:   pc.Static,
+			Interval: pc.DNSRefresh.D(),
+			Log:      log,
+		}
+		if pc.DNS != "" {
+			host, port, _ := net.SplitHostPort(pc.DNS)
+			d.DNSHost = host
+			d.DNSPort, _ = strconv.Atoi(port)
+		}
+		go d.Run(ctx)
 	}
 
 	if adm != nil {

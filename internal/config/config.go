@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"time"
 
@@ -49,6 +50,10 @@ type Config struct {
 type Pool struct {
 	Name   string   `yaml:"name"`
 	Static []string `yaml:"static"`
+	// DNS is "host:port" of a (headless) Service whose A records are the
+	// replicas, e.g. "vllm-stable.llm.svc.cluster.local:8000".
+	DNS        string   `yaml:"dns"`
+	DNSRefresh Duration `yaml:"dns_refresh"`
 }
 
 // Health configures active health checking of replicas.
@@ -175,6 +180,14 @@ func (c Config) Validate() error {
 			return fmt.Errorf("pool names must be unique and non-empty")
 		}
 		seen[p.Name] = true
+		if len(p.Static) == 0 && p.DNS == "" {
+			return fmt.Errorf("pool %q: set static targets and/or dns", p.Name)
+		}
+		if p.DNS != "" {
+			if _, _, err := net.SplitHostPort(p.DNS); err != nil {
+				return fmt.Errorf("pool %q: dns must be host:port: %w", p.Name, err)
+			}
+		}
 	}
 	if c.Routing.MaxAttempts < 1 {
 		return fmt.Errorf("routing.max_attempts must be >= 1")

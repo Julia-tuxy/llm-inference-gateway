@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - mock-vllm.yaml
+images:
+  # kind load docker-image llm-inference-gateway:dev
+  - name: ghcr.io/julia-tuxy/llm-inference-gateway
+    newName: llm-inference-gateway
+    newTag: dev

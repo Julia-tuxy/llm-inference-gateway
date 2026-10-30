@@ -1,0 +1,50 @@
+# GPU-free stand-in for vllm-stable, for kind/minikube. Each pod simulates a
+# cold start (first 3 generations +3s) so the warm-up gating is observable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-stable
+  namespace: llm
+  labels: {app: vllm, track: stable}
+spec:
+  replicas: 4
+  selector:
+    matchLabels: {app: vllm, track: stable}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: vllm, track: stable}
+    spec:
+      containers:
+        - name: vllm
+          image: ghcr.io/julia-tuxy/llm-inference-gateway:latest
+          command: ["/usr/local/bin/mockvllm"]
+          args: [-addr=:8000, -slots=16, -cold-start-requests=3, -cold-start-penalty=3s]
+          ports:
+            - {name: http, containerPort: 8000}
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+        - name: warmer
+          image: ghcr.io/julia-tuxy/llm-inference-gateway:latest
+          command: ["/usr/local/bin/warmer"]
+          args: [-target=http://localhost:8000, -listen=:8090]
+          ports:
+            - {name: warm, containerPort: 8090}
+          readinessProbe:
+            httpGet: {path: /ready, port: warm}
+            periodSeconds: 2
+            failureThreshold: 1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-stable
+  namespace: llm
+spec:
+  clusterIP: None
+  selector: {app: vllm, track: stable}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

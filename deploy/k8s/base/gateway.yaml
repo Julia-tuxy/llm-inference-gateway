@@ -1,0 +1,107 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: llm
+data:
+  gateway.yaml: |
+    listen: ":8080"
+    admin_listen: ":9090"
+    pools:
+      - name: stable
+        # Headless Service: one A record per *ready* vLLM pod.
+        dns: "vllm-stable.llm.svc.cluster.local:8000"
+        dns_refresh: 5s
+    health:
+      path: /health
+      interval: 2s
+      timeout: 1s
+      unhealthy_threshold: 3
+      metrics_path: /metrics
+      scrape_interval: 250ms
+    routing:
+      policy: least-load
+      max_attempts: 2
+      queue_weight: 1.0
+      metrics_staleness: 2s
+    admission:
+      enabled: true
+      max_inflight_per_backend: 8
+      max_queue: 64
+      max_queue_wait: 500ms
+    # Pods are already warmed by the warmer sidecar before they appear in
+    # DNS; the gateway-side warm-up is a cheap second line of defence for
+    # replicas that restart between DNS refreshes.
+    warmup:
+      enabled: true
+      prompt_tokens: [16, 512]
+      max_tokens: 4
+      timeout: 120s
+    timeouts:
+      default: 120s
+      max: 600s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: llm
+  labels: {app: gateway}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: gateway}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: gateway}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+    spec:
+      # Streams can run for minutes; give them time to finish on rollout.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: gateway
+          image: ghcr.io/julia-tuxy/llm-inference-gateway:latest
+          args: ["-config", "/etc/gateway/gateway.yaml"]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: admin, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: "500m", memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/gateway}
+      volumes:
+        - name: config
+          configMap: {name: gateway-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: llm
+  labels: {app: gateway}
+spec:
+  selector: {app: gateway}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+    - {name: admin, port: 9090, targetPort: admin}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+  namespace: llm
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: gateway}

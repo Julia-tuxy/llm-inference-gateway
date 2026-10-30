@@ -7,6 +7,9 @@ pools:
     static:
       - "http://localhost:8001"
       - "http://localhost:8002"
+    # In Kubernetes, discover replicas from a headless Service instead:
+    # dns: "vllm-stable.llm.svc.cluster.local:8000"
+    # dns_refresh: 5s
 
 health:
   path: /health
