@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -49,6 +50,9 @@ type Config struct {
 	// everything queued behind them waits too.
 	ColdStartRequests int
 	ColdStartPenalty  time.Duration
+	// ErrorRate is the fraction of generation requests answered with 500,
+	// for exercising canary rollback.
+	ErrorRate float64
 }
 
 // DefaultConfig returns a configuration roughly shaped like a 7-8B model on a
@@ -206,6 +210,10 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request, chat boo
 	}
 	promptTokens := EstimateTokens(req.promptChars())
 	ctx := r.Context()
+	if s.cfg.ErrorRate > 0 && rand.Float64() < s.cfg.ErrorRate {
+		http.Error(w, `{"error":"injected failure"}`, http.StatusInternalServerError)
+		return
+	}
 
 	// Admission into the running batch (FCFS, slot + KV-cache bound).
 	release, err := s.sched.admit(ctx, promptTokens+req.MaxTokens)

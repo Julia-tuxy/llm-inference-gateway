@@ -42,6 +42,7 @@ type Config struct {
 	Routing     Routing   `yaml:"routing"`
 	Admission   Admission `yaml:"admission"`
 	Warmup      Warmup    `yaml:"warmup"`
+	Canary      Canary    `yaml:"canary"`
 	Timeouts    Timeouts  `yaml:"timeouts"`
 	MaxBodySize int64     `yaml:"max_body_bytes"`
 }
@@ -105,6 +106,19 @@ type Warmup struct {
 	Timeout      Duration `yaml:"timeout"`
 }
 
+// Canary configures progressive rollout between pools "stable" and "canary".
+type Canary struct {
+	Enabled      bool     `yaml:"enabled"`
+	AutoStart    bool     `yaml:"auto_start"`
+	Steps        []int    `yaml:"steps"`
+	StepInterval Duration `yaml:"step_interval"`
+	MinRequests  int      `yaml:"min_requests"`
+	SLO          struct {
+		TTFTp99      Duration `yaml:"ttft_p99"`
+		MaxErrorRate float64  `yaml:"max_error_rate"`
+	} `yaml:"slo"`
+}
+
 // Timeouts bounds how long a request may run end to end.
 type Timeouts struct {
 	// Default is applied when the client does not send a deadline.
@@ -144,6 +158,17 @@ func Default() Config {
 			MaxTokens:    8,
 			Timeout:      Duration(120 * time.Second),
 		},
+		Canary: func() Canary {
+			c := Canary{
+				AutoStart:    true,
+				Steps:        []int{5, 25, 50},
+				StepInterval: Duration(time.Minute),
+				MinRequests:  50,
+			}
+			c.SLO.TTFTp99 = Duration(2 * time.Second)
+			c.SLO.MaxErrorRate = 0.01
+			return c
+		}(),
 		Routing: Routing{
 			Policy:           "least-load",
 			MaxAttempts:      2,
@@ -194,6 +219,18 @@ func (c Config) Validate() error {
 	}
 	if c.Admission.Enabled && (c.Admission.MaxInflightPerBackend < 1 || c.Admission.MaxQueue < 0 || c.Admission.MaxQueueWait < 0) {
 		return fmt.Errorf("admission: need max_inflight_per_backend >= 1 and non-negative queue settings")
+	}
+	if c.Canary.Enabled {
+		if !seen["stable"] || !seen["canary"] {
+			return fmt.Errorf("canary: pools named \"stable\" and \"canary\" are required")
+		}
+		prev := 0
+		for _, w := range c.Canary.Steps {
+			if w <= prev || w > 100 {
+				return fmt.Errorf("canary: steps must be ascending percentages in (0, 100]")
+			}
+			prev = w
+		}
 	}
 	if c.Timeouts.Default <= 0 || c.Timeouts.Max < c.Timeouts.Default {
 		return fmt.Errorf("timeouts: need 0 < default <= max")

@@ -26,6 +26,9 @@ type Options struct {
 	MaxTimeout     time.Duration
 	Metrics        *metrics.Metrics      // optional
 	Admission      *admission.Controller // optional; nil disables shedding
+	// OnResult, if set, observes every completed request (e.g. for canary
+	// analysis).
+	OnResult func(b *backend.Backend, status int, ttft time.Duration)
 }
 
 // Handler forwards OpenAI-compatible requests to a vLLM replica chosen by the
@@ -143,6 +146,9 @@ func (h *Handler) shed(w http.ResponseWriter, r *http.Request, err error) {
 func (h *Handler) observe(b *backend.Backend, res outcome, start time.Time) {
 	m := h.opts.Metrics
 	m.ObserveRequest(b.Pool, b.Name, res.status, res.ttft, time.Since(start))
+	if h.opts.OnResult != nil {
+		h.opts.OnResult(b, res.status, res.ttft)
+	}
 	switch res.status {
 	case StatusClientClosed:
 		m.ObserveCancel(b.Pool, "client_disconnect")

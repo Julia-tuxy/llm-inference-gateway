@@ -1,0 +1,84 @@
+# Canary track: identical to vllm-stable except for the candidate image (or
+# args). Scaling it to 1 makes its pod appear in the vllm-canary headless
+# Service once warm, and the gateway starts a progressive rollout.
+# Promote: roll vllm-stable to the candidate, then scale this back to 0.
+# Rollback is automatic (weight -> 0); scale this to 0 to clean up.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-canary
+  namespace: llm
+  labels: {app: vllm, track: canary}
+spec:
+  replicas: 0  # set to 1 to start a canary rollout
+  selector:
+    matchLabels: {app: vllm, track: canary}
+  strategy:
+    # Never drop below serving capacity while new pods warm up.
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: vllm, track: canary}
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.11.1  # candidate version
+          args:
+            - --model=meta-llama/Llama-3.1-8B-Instruct
+            - --served-model-name=llama-3.1-8b
+            - --max-num-seqs=16
+            - --gpu-memory-utilization=0.90
+            - --port=8000
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hf-token, key: token, optional: true}
+          ports:
+            - {name: http, containerPort: 8000}
+          # Model download + load can take minutes; don't let liveness kill it.
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            limits: {nvidia.com/gpu: 1, memory: 48Gi}
+            requests: {cpu: "4", memory: 32Gi}
+          volumeMounts:
+            - {name: shm, mountPath: /dev/shm}
+        - name: warmer
+          image: ghcr.io/julia-tuxy/llm-inference-gateway:latest
+          command: ["/usr/local/bin/warmer"]
+          args:
+            - -target=http://localhost:8000
+            - -listen=:8090
+            - -prompt-tokens=16,512,2048
+            - -max-tokens=8
+          ports:
+            - {name: warm, containerPort: 8090}
+          readinessProbe:
+            httpGet: {path: /ready, port: warm}
+            periodSeconds: 2
+            failureThreshold: 1
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 64Mi}
+      volumes:
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 8Gi}
+---
+# Headless: DNS returns one A record per ready pod for the gateway.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-canary
+  namespace: llm
+spec:
+  clusterIP: None
+  selector: {app: vllm, track: canary}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

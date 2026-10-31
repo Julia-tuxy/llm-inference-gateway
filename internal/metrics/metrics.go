@@ -108,6 +108,27 @@ func (m *Metrics) RegisterAdmission(stats func() (limit, inflight, queued int)) 
 	)
 }
 
+// RegisterCanary exports canary rollout gauges read at scrape time.
+func (m *Metrics) RegisterCanary(weight func() float64, state func() string) {
+	states := []string{"idle", "progressing", "promoted", "rolled_back"}
+	m.Registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "gateway_canary_weight", Help: "Fraction of traffic routed to the canary pool.",
+	}, weight))
+	for _, s := range states {
+		st := s
+		m.Registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Name:        "gateway_canary_state",
+			Help:        "1 for the current canary rollout state.",
+			ConstLabels: prometheus.Labels{"state": st},
+		}, func() float64 {
+			if state() == st {
+				return 1
+			}
+			return 0
+		}))
+	}
+}
+
 // ObserveShed records a shed request.
 func (m *Metrics) ObserveShed(reason string) {
 	if m == nil {

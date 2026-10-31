@@ -22,6 +22,7 @@ func main() {
 	flag.DurationVar(&cfg.StartupDelay, "startup-delay", cfg.StartupDelay, "time /health reports 503 after start")
 	flag.IntVar(&cfg.ColdStartRequests, "cold-start-requests", cfg.ColdStartRequests, "initial requests that pay the cold-start penalty")
 	flag.DurationVar(&cfg.ColdStartPenalty, "cold-start-penalty", cfg.ColdStartPenalty, "extra latency per cold-start request")
+	flag.Float64Var(&cfg.ErrorRate, "error-rate", cfg.ErrorRate, "fraction of requests failed with HTTP 500")
 	flag.Parse()
 
 	s := mockvllm.New(cfg)

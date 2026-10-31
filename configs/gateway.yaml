@@ -41,6 +41,18 @@ warmup:
   max_tokens: 8
   timeout: 120s
 
+# Progressive canary between pools named "stable" and "canary" with automated
+# rollback on SLO breach. Requires a pool named "canary".
+canary:
+  enabled: false
+  auto_start: true
+  steps: [5, 25, 50]        # keep <= canary's share of capacity
+  step_interval: 1m
+  min_requests: 50
+  slo:
+    ttft_p99: 2s
+    max_error_rate: 0.01
+
 timeouts:
   default: 120s
   max: 600s

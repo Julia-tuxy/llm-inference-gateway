@@ -4,6 +4,7 @@
 #   scripts/bench.sh routing   # round-robin vs least-load at fixed QPS
 #   scripts/bench.sh spike     # 3x traffic spike, admission control off vs on
 #   scripts/bench.sh coldstart # cold replica joins mid-run, warm-up gating off vs on
+#   scripts/bench.sh canary    # canary rollout: healthy vs erroring vs slow canary
 #   scripts/bench.sh all
 #
 # Tunables (env): REPLICAS, SLOTS, QPS, BASE_QPS, DURATION, SEED, LONG_FRAC
@@ -144,12 +145,73 @@ bench_coldstart() {
   } | tee -a "$RAW/results.md"
 }
 
+# Canary: 3 stable replicas + 1 canary replica with the given extra flags.
+bench_canary_variant() { # <name> <mock flags...>
+  local name=$1; shift
+  local qps=${CANARY_QPS:-24} dur=${CANARY_DURATION:-45s}
+  REPLICAS=3 start_mocks
+  ./bin/mockvllm -addr ":$((MOCK_BASE_PORT + 9))" -slots "$SLOTS" "$@" >"$RAW/mock-canary-$name.log" 2>&1 &
+  PIDS+=($!)
+  wait_http "http://localhost:$((MOCK_BASE_PORT + 9))/health"
+  local cfg="$RAW/gateway-canary-$name.yaml"
+  {
+    echo "listen: \":$GW_PORT\""
+    echo "admin_listen: \":$ADMIN_PORT\""
+    echo "pools:"
+    echo "  - name: stable"
+    echo "    static:"
+    for i in 1 2 3; do echo "      - \"http://localhost:$((MOCK_BASE_PORT + i))\""; done
+    echo "  - name: canary"
+    echo "    static: [\"http://localhost:$((MOCK_BASE_PORT + 9))\"]"
+    echo "health: {interval: 1s, timeout: 1s, scrape_interval: 100ms}"
+    echo "routing: {policy: least-load, max_attempts: 2}"
+    echo "admission: {enabled: false}"
+    echo "warmup: {enabled: false}"
+    echo "canary:"
+    echo "  enabled: true"
+    echo "  auto_start: true"
+    echo "  steps: [10, 25]"
+    echo "  step_interval: 6s"
+    echo "  min_requests: 30"
+    echo "  slo: {ttft_p99: 1.5s, max_error_rate: 0.02}"
+  } >"$cfg"
+  ./bin/gateway -config "$cfg" >"$RAW/gateway-canary-$name.log" 2>&1 &
+  PIDS+=($!)
+  wait_http "http://localhost:$GW_PORT/readyz"
+  ./bin/loadgen -url "http://localhost:$GW_PORT/v1/completions" -label "canary-$name" -phases "run:$dur@$qps" \
+    -seed "$SEED" -long-frac "$LONG_FRAC" -out "$RAW/canary-$name.json" >/dev/null
+  curl -s "http://localhost:$ADMIN_PORT/admin/canary" >"$RAW/canary-$name-status.json"
+  python3 - "$name" "$RAW/canary-$name-status.json" "$RAW/canary-$name.json" <<'PY'
+import json, sys
+name, status, run = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3]))
+steps = " -> ".join(f"{v['weight_percent']}%:{v['decision']}" for v in status["history"])
+bad = [s for s in run["summaries"] if s["label"].endswith("/all")][0]
+print(f"| {name} | {status['state']} | {steps} | {status.get('reason','')} | {bad['sent']} | {bad['errors']} |")
+PY
+  cleanup; PIDS=()
+}
+
+bench_canary() {
+  echo ">> canary rollouts"
+  {
+    echo "### Canary rollout with automated rollback at ${CANARY_QPS:-24} QPS (1 canary of 4 replicas, steps 10/25%, 6s windows, SLO: p99 TTFT <= 1.5s, errors <= 2%)"
+    echo
+    echo "| canary | final state | analysis windows | reason | client requests | client errors |"
+    echo "|---|---|---|---|---:|---:|"
+    bench_canary_variant healthy
+    bench_canary_variant erroring -error-rate 0.05
+    bench_canary_variant slow -prefill-per-token 600us
+    echo
+  } | tee -a "$RAW/results.md"
+}
+
 : >"$RAW/results.md"
 case "${1:-all}" in
   routing) bench_routing ;;
   spike) bench_spike ;;
   coldstart) bench_coldstart ;;
-  all) bench_routing; bench_spike; bench_coldstart ;;
-  *) echo "usage: $0 [routing|spike|coldstart|all]"; exit 2 ;;
+  canary) bench_canary ;;
+  all) bench_routing; bench_spike; bench_coldstart; bench_canary ;;
+  *) echo "usage: $0 [routing|spike|coldstart|canary|all]"; exit 2 ;;
 esac
 echo ">> results in $RAW/results.md"

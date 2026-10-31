@@ -3,6 +3,7 @@ package router
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"sync/atomic"
 
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
@@ -48,25 +49,82 @@ func (rr *RoundRobin) Pick(cands []*backend.Backend, exclude map[*backend.Backen
 	return nil
 }
 
+// Splitter decides what fraction of traffic goes to the canary pool.
+type Splitter interface {
+	Weight() float64
+}
+
 // Router combines pools with a balancing policy.
+//
+// Without a Splitter, every pool's replicas form one candidate set. With a
+// Splitter, pools named StablePool and CanaryPool are treated as the two
+// sides of a canary rollout: each request first picks a side with
+// probability Weight() for the canary, then the balancer picks a replica
+// within that side.
 type Router struct {
 	Pools    []*backend.Pool
 	Balancer Balancer
+	Canary   Splitter
+}
+
+// Pool names used for canary routing.
+const (
+	StablePool = "stable"
+	CanaryPool = "canary"
+)
+
+func (r *Router) pool(name string) *backend.Pool {
+	for _, p := range r.Pools {
+		if p.Name == name {
+			return p
+		}
+	}
+	return nil
+}
+
+func routable(p *backend.Pool) []*backend.Backend {
+	if p == nil {
+		return nil
+	}
+	return p.Routable()
 }
 
 // Pick chooses a backend for a request.
 func (r *Router) Pick(exclude map[*backend.Backend]bool) *backend.Backend {
-	var cands []*backend.Backend
-	for _, p := range r.Pools {
-		cands = append(cands, p.Routable()...)
+	if r.Canary == nil {
+		var cands []*backend.Backend
+		for _, p := range r.Pools {
+			cands = append(cands, p.Routable()...)
+		}
+		return r.Balancer.Pick(cands, exclude)
 	}
-	return r.Balancer.Pick(cands, exclude)
+	stable, canary := routable(r.pool(StablePool)), routable(r.pool(CanaryPool))
+	w := r.Canary.Weight()
+	if w > 0 && rand.Float64() < w {
+		if b := r.Balancer.Pick(canary, exclude); b != nil {
+			return b
+		}
+		return r.Balancer.Pick(stable, exclude)
+	}
+	if b := r.Balancer.Pick(stable, exclude); b != nil {
+		return b
+	}
+	if w > 0 {
+		// Stable side exhausted; spill to an active canary rather than fail.
+		return r.Balancer.Pick(canary, exclude)
+	}
+	return nil
 }
 
 // RoutableCount is the number of backends currently eligible for traffic.
+// Canary replicas only count while the canary receives traffic, so that the
+// admission limit does not include capacity that is switched off.
 func (r *Router) RoutableCount() int {
 	n := 0
 	for _, p := range r.Pools {
+		if r.Canary != nil && p.Name == CanaryPool && r.Canary.Weight() == 0 {
+			continue
+		}
 		n += len(p.Routable())
 	}
 	return n

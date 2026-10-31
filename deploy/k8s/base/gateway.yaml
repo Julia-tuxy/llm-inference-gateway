@@ -12,6 +12,10 @@ data:
         # Headless Service: one A record per *ready* vLLM pod.
         dns: "vllm-stable.llm.svc.cluster.local:8000"
         dns_refresh: 5s
+      - name: canary
+        # Empty until a canary Deployment is scaled up.
+        dns: "vllm-canary.llm.svc.cluster.local:8000"
+        dns_refresh: 5s
     health:
       path: /health
       interval: 2s
@@ -37,6 +41,19 @@ data:
       prompt_tokens: [16, 512]
       max_tokens: 4
       timeout: 120s
+    # Progressive canary with automated rollback. A rollout starts when the
+    # canary pool gets ready pods; each step must meet the SLOs or the
+    # canary weight drops to 0. Keep the canary weight at or below the
+    # canary's share of capacity (or scale canary replicas with the steps).
+    canary:
+      enabled: true
+      auto_start: true
+      steps: [5, 10, 25]
+      step_interval: 2m
+      min_requests: 200
+      slo:
+        ttft_p99: 2s
+        max_error_rate: 0.01
     timeouts:
       default: 120s
       max: 600s

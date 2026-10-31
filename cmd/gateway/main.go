@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/admission"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/backend"
+	"github.com/Julia-tuxy/llm-inference-gateway/internal/canary"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/config"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/metrics"
 	"github.com/Julia-tuxy/llm-inference-gateway/internal/proxy"
@@ -107,6 +109,30 @@ func main() {
 		go d.Run(ctx)
 	}
 
+	var ctl *canary.Controller
+	if cfg.Canary.Enabled {
+		ctl = canary.New(canary.Config{
+			Steps:        cfg.Canary.Steps,
+			StepInterval: cfg.Canary.StepInterval.D(),
+			MinRequests:  cfg.Canary.MinRequests,
+			AutoStart:    cfg.Canary.AutoStart,
+			SLO: canary.SLO{
+				TTFTp99:      cfg.Canary.SLO.TTFTp99.D(),
+				MaxErrorRate: cfg.Canary.SLO.MaxErrorRate,
+			},
+		}, log.With("component", "canary"))
+		for _, p := range rt.Pools {
+			if p.Name == router.CanaryPool {
+				cp := p
+				ctl.HasCanary = func() bool { return len(cp.Routable()) > 0 }
+			}
+		}
+		ctl.OnWeightChange = onChange
+		rt.Canary = ctl
+		met.RegisterCanary(ctl.Weight, func() string { return string(ctl.Status().State) })
+		go ctl.Run(ctx.Done())
+	}
+
 	if adm != nil {
 		met.RegisterAdmission(func() (int, int, int) {
 			s := adm.Stats()
@@ -122,6 +148,11 @@ func main() {
 		MaxTimeout:     cfg.Timeouts.Max.D(),
 		Metrics:        met,
 		Admission:      adm,
+		OnResult: func(b *backend.Backend, status int, ttft time.Duration) {
+			if ctl != nil {
+				ctl.Observe(b.Pool, status, ttft)
+			}
+		},
 	}, log))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
@@ -142,6 +173,35 @@ func main() {
 	}()
 	admin := http.NewServeMux()
 	admin.Handle("/metrics", met.Handler())
+	admin.HandleFunc("GET /admin/backends", func(w http.ResponseWriter, _ *http.Request) {
+		type row struct {
+			Pool     string  `json:"pool"`
+			Backend  string  `json:"backend"`
+			Healthy  bool    `json:"healthy"`
+			Warm     bool    `json:"warm"`
+			Routable bool    `json:"routable"`
+			Inflight int64   `json:"inflight"`
+			Waiting  float64 `json:"vllm_waiting"`
+			Running  float64 `json:"vllm_running"`
+		}
+		var rows []row
+		for _, p := range rt.Pools {
+			for _, b := range p.All() {
+				st, _ := b.EngineStats(time.Hour)
+				rows = append(rows, row{p.Name, b.Name, b.Healthy(), b.Warm(), b.Routable(), b.Inflight(), st.Waiting, st.Running})
+			}
+		}
+		writeJSON(w, rows)
+	})
+	if ctl != nil {
+		admin.HandleFunc("GET /admin/canary", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, ctl.Status()) })
+		admin.HandleFunc("POST /admin/canary/start", func(w http.ResponseWriter, _ *http.Request) { ctl.Start(); writeJSON(w, ctl.Status()) })
+		admin.HandleFunc("POST /admin/canary/abort", func(w http.ResponseWriter, _ *http.Request) {
+			ctl.Abort("aborted by operator")
+			writeJSON(w, ctl.Status())
+		})
+		admin.HandleFunc("POST /admin/canary/reset", func(w http.ResponseWriter, _ *http.Request) { ctl.Reset(); writeJSON(w, ctl.Status()) })
+	}
 	adminSrv := &http.Server{Addr: cfg.AdminListen, Handler: admin, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		log.Info("admin listening", "addr", cfg.AdminListen)
@@ -155,4 +215,11 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
 }
