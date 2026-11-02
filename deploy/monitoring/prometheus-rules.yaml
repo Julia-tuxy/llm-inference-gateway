@@ -1,0 +1,68 @@
+# PrometheusRule for the Prometheus Operator. Recording rules feed dashboards;
+# alerts mirror the SLOs the gateway enforces (TTFT, errors, shedding).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: llm-gateway
+  namespace: llm
+spec:
+  groups:
+    - name: llm-gateway.recording
+      interval: 30s
+      rules:
+        - record: pool:gateway_ttft_seconds:p99_5m
+          expr: histogram_quantile(0.99, sum by (pool, le) (rate(gateway_ttft_seconds_bucket[5m])))
+        - record: pool:gateway_ttft_seconds:p50_5m
+          expr: histogram_quantile(0.50, sum by (pool, le) (rate(gateway_ttft_seconds_bucket[5m])))
+        - record: pool:gateway_error_ratio:rate5m
+          expr: |
+            sum by (pool) (rate(gateway_requests_total{code=~"5.."}[5m]))
+              / sum by (pool) (rate(gateway_requests_total{code!="499"}[5m]))
+        - record: gateway:shed_ratio:rate5m
+          expr: |
+            sum(rate(gateway_shed_total[5m]))
+              / (sum(rate(gateway_shed_total[5m])) + sum(rate(gateway_requests_total[5m])))
+        - record: gateway:abandoned_ratio:rate5m
+          expr: |
+            sum(rate(gateway_upstream_cancellations_total{reason="client_disconnect"}[5m]))
+              / sum(rate(gateway_requests_total[5m]))
+
+    - name: llm-gateway.alerts
+      rules:
+        - alert: GatewayTTFTP99High
+          expr: pool:gateway_ttft_seconds:p99_5m{pool="stable"} > 2
+          for: 10m
+          labels: {severity: page}
+          annotations:
+            summary: "p99 TTFT above 2s for 10m"
+            description: "Stable pool p99 TTFT is {{ $value }}s. Check vLLM queue depth (gateway_backend_vllm_waiting) and admission settings."
+        - alert: GatewayErrorRateHigh
+          expr: pool:gateway_error_ratio:rate5m{pool="stable"} > 0.01
+          for: 10m
+          labels: {severity: page}
+          annotations:
+            summary: "More than 1% of requests failing"
+        - alert: GatewaySheddingSustained
+          expr: gateway:shed_ratio:rate5m > 0.05
+          for: 15m
+          labels: {severity: ticket}
+          annotations:
+            summary: "Gateway shedding >5% of traffic for 15m: fleet is under-provisioned"
+        - alert: GatewayNoRoutableBackends
+          expr: sum(gateway_backend_routable) == 0
+          for: 1m
+          labels: {severity: page}
+          annotations:
+            summary: "No routable vLLM replicas"
+        - alert: GatewayBackendWarmupFailing
+          expr: sum by (pool) (rate(gateway_backend_warmups_total{result="failure"}[10m])) > 0
+          for: 10m
+          labels: {severity: ticket}
+          annotations:
+            summary: "vLLM replicas repeatedly fail warm-up in pool {{ $labels.pool }}"
+        - alert: CanaryRolledBack
+          expr: gateway_canary_state{state="rolled_back"} == 1
+          labels: {severity: ticket}
+          annotations:
+            summary: "Canary rollout was automatically rolled back"
+            description: "See GET /admin/canary on the gateway for the failing analysis window."
