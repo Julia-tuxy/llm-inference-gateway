@@ -100,6 +100,8 @@ func TestKVCacheLimitsAdmission(t *testing.T) {
 	cfg := fast()
 	cfg.Slots = 8
 	cfg.KVCacheTokens = 100
+	// Slow decode so each sequence runs ~2s: long enough to observe states.
+	cfg.DecodeStep = 50 * time.Millisecond
 	s := New(cfg)
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
@@ -117,12 +119,14 @@ func TestKVCacheLimitsAdmission(t *testing.T) {
 	}
 	// A second big request does not fit even though slots are free.
 	go func() {
+		// Keep consuming the stream; closing early would abort the sequence.
 		if r, err := gen(ctx, ts.URL, big); err == nil {
+			_, _ = io.Copy(io.Discard, r.Body)
 			r.Body.Close()
 		}
 	}()
 	waitFor(t, func() bool { return s.Stats().Waiting == 1 && s.Stats().Running == 1 })
-	resp.Body.Close() // first finishes/aborts -> second is admitted
+	resp.Body.Close() // first aborts -> its KV cache is freed -> second is admitted
 	waitFor(t, func() bool { return s.Stats().Waiting == 0 && s.Stats().Running == 1 })
 }
 
