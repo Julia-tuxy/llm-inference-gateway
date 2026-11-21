@@ -32,6 +32,8 @@ func main() {
 	flag.IntVar(&w.LongPromptTokens, "long-prompt", 2000, "long prompt tokens")
 	flag.IntVar(&w.ShortMaxTokens, "short-max", 32, "short max_tokens")
 	flag.IntVar(&w.LongMaxTokens, "long-max", 256, "long max_tokens")
+	flag.BoolVar(&w.IgnoreEOS, "ignore-eos", false, "send ignore_eos=true (fixed output length on real vLLM)")
+	flag.BoolVar(&w.UniquePrompts, "unique-prompts", false, "make every prompt unique to defeat vLLM prefix caching")
 	flag.Parse()
 
 	ps, err := loadgen.ParsePhases(*phases)

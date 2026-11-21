@@ -4,3 +4,4 @@
 *.test
 bench/raw/
 .DS_Store
+bench/gpu-raw/

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -63,6 +64,12 @@ type Workload struct {
 	LongPromptTokens  int
 	ShortMaxTokens    int
 	LongMaxTokens     int
+	// IgnoreEOS asks vLLM to always generate max_tokens, so output lengths
+	// are fixed and runs are comparable on a real model.
+	IgnoreEOS bool
+	// UniquePrompts prefixes every prompt with a per-request id so that
+	// vLLM's automatic prefix caching cannot skip prefill.
+	UniquePrompts bool
 }
 
 // Config configures a run.
@@ -162,15 +169,25 @@ func promptOf(n int) string {
 	return strings.Repeat("lore", n)
 }
 
+var reqSeq atomic.Uint64
+
 func one(ctx context.Context, client *http.Client, cfg Config, phase, kind string, at time.Duration, start time.Time) Result {
 	w := cfg.Workload
 	pt, mt := w.ShortPromptTokens, w.ShortMaxTokens
 	if kind == "long" {
 		pt, mt = w.LongPromptTokens, w.LongMaxTokens
 	}
-	body, _ := json.Marshal(map[string]any{
-		"model": w.Model, "prompt": promptOf(pt), "max_tokens": mt, "stream": true,
-	})
+	prompt := promptOf(pt)
+	if w.UniquePrompts {
+		prompt = fmt.Sprintf("request %d: %s", reqSeq.Add(1), prompt)
+	}
+	payload := map[string]any{
+		"model": w.Model, "prompt": prompt, "max_tokens": mt, "stream": true,
+	}
+	if w.IgnoreEOS {
+		payload["ignore_eos"] = true
+	}
+	body, _ := json.Marshal(payload)
 	res := Result{Phase: phase, Kind: kind, Start: at}
 
 	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
