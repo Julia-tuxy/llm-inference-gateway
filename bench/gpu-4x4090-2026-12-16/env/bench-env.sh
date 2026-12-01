@@ -1,0 +1,9 @@
+export HF_HOME=/dev/shm/hf
+export UV_CACHE_DIR=/dev/shm/uv-cache
+export UV_LINK_MODE=copy
+export GOCACHE=/dev/shm/gocache
+export GOMODCACHE=/dev/shm/gomod
+export PATH=$PATH:/usr/local/go/bin
+export VENV=/root/vllm-venv
+unset UV_NO_CACHE
+export TMPDIR=/dev/shm/tmp

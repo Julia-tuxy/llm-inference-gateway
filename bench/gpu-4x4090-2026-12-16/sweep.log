@@ -1,0 +1,43 @@
+### Calibration
+
+loadgen prompts are synthetic; real token counts under the Qwen tokenizer:
+- -short-prompt/-long-prompt 64 -> 68 tokens
+- -short-prompt/-long-prompt 2000 -> 2004 tokens
+
+Single request per replica (2000-token prompt, 256 output tokens), unloaded:
+| replica1/long | 7 | 7 | 0 | 0 | 0.200s | 0.211s | 0.211s | 0.211s | 5.05s | 131 |
+| replica2/long | 7 | 7 | 0 | 0 | 0.211s | 0.217s | 0.217s | 0.217s | 5.13s | 131 |
+| replica3/long | 7 | 7 | 0 | 0 | 0.213s | 0.216s | 0.216s | 0.216s | 5.09s | 131 |
+| replica4/long | 7 | 7 | 0 | 0 | 0.216s | 0.219s | 0.219s | 0.219s | 5.08s | 131 |
+
+>> results appended to bench/gpu-raw/results.md
+>> sweep: least-load, admission off, QPS in [8 12 16 20 24 28 32], 60s each
+### Capacity sweep (least-load, admission off, 0.3 long requests)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| sweep-8qps/all | 454 | 454 | 0 | 0 | 0.046s | 0.220s | 0.359s | 0.566s | 5.56s | 743 |
+| sweep-8qps/short | 307 | 307 | 0 | 0 | 0.042s | 0.054s | 0.218s | 0.566s | 1.09s | 163 |
+| sweep-8qps/long | 147 | 147 | 0 | 0 | 0.214s | 0.230s | 0.378s | 0.394s | 5.63s | 589 |
+| sweep-12qps/all | 704 | 704 | 0 | 0 | 0.049s | 0.225s | 0.340s | 0.514s | 6.17s | 1128 |
+| sweep-12qps/short | 479 | 479 | 0 | 0 | 0.045s | 0.076s | 0.246s | 0.372s | 1.07s | 253 |
+| sweep-12qps/long | 225 | 225 | 0 | 0 | 0.219s | 0.236s | 0.403s | 0.514s | 6.45s | 891 |
+| sweep-16qps/all | 947 | 947 | 0 | 0 | 0.049s | 0.228s | 0.358s | 0.588s | 6.40s | 1460 |
+| sweep-16qps/short | 661 | 661 | 0 | 0 | 0.045s | 0.067s | 0.245s | 0.525s | 1.13s | 349 |
+| sweep-16qps/long | 286 | 286 | 0 | 0 | 0.220s | 0.239s | 0.419s | 0.588s | 6.85s | 1133 |
+| sweep-20qps/all | 1206 | 1206 | 0 | 0 | 0.051s | 0.227s | 0.365s | 0.595s | 6.94s | 1838 |
+| sweep-20qps/short | 847 | 847 | 0 | 0 | 0.047s | 0.148s | 0.299s | 0.402s | 1.27s | 447 |
+| sweep-20qps/long | 359 | 359 | 0 | 0 | 0.218s | 0.236s | 0.424s | 0.595s | 7.08s | 1419 |
+| sweep-24qps/all | 1444 | 1444 | 0 | 0 | 0.060s | 0.326s | 0.753s | 1.402s | 7.21s | 2167 |
+| sweep-24qps/short | 1022 | 1022 | 0 | 0 | 0.052s | 0.308s | 0.758s | 1.402s | 1.55s | 539 |
+| sweep-24qps/long | 422 | 422 | 0 | 0 | 0.220s | 0.378s | 0.721s | 0.855s | 7.55s | 1663 |
+| sweep-28qps/all | 1704 | 1704 | 0 | 0 | 2.069s | 4.462s | 7.298s | 7.778s | 12.34s | 2319 |
+| sweep-28qps/short | 1205 | 1205 | 0 | 0 | 2.127s | 4.462s | 7.308s | 7.778s | 8.21s | 570 |
+| sweep-28qps/long | 499 | 499 | 0 | 0 | 1.970s | 4.472s | 7.298s | 7.740s | 13.49s | 1782 |
+| sweep-32qps/all | 1937 | 1937 | 0 | 0 | 8.025s | 15.447s | 17.083s | 19.866s | 23.00s | 2262 |
+| sweep-32qps/short | 1367 | 1367 | 0 | 0 | 8.042s | 15.447s | 16.981s | 19.866s | 18.05s | 544 |
+| sweep-32qps/long | 570 | 570 | 0 | 0 | 7.916s | 15.276s | 17.219s | 19.437s | 23.63s | 1741 |
+
+Capacity = highest QPS where TTFT p50 stays flat and out tok/s still grows.
+
+>> results appended to bench/gpu-raw/results.md

@@ -1,0 +1,49 @@
+{
+  "state": "promoted",
+  "step": 1,
+  "weight_percent": 25,
+  "history": [
+    {
+      "at": "2026-12-16T20:55:00.635308877Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 10,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 335325369,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T20:55:06.63546355Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 23,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 602094186,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T20:55:12.635682266Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 35,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 602094186,
+      "decision": "advance"
+    },
+    {
+      "at": "2026-12-16T20:55:18.636040599Z",
+      "step": 1,
+      "weight_percent": 25,
+      "requests": 32,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 584529645,
+      "decision": "promote"
+    }
+  ]
+}

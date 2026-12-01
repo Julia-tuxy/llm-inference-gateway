@@ -1,0 +1,14 @@
+listen: ":18080"
+admin_listen: ":19090"
+pools:
+  - name: stable
+    static:
+      - "http://localhost:8001"
+      - "http://localhost:8002"
+      - "http://localhost:8003"
+      - "http://localhost:8004"
+health: {interval: 1s, timeout: 1s, scrape_interval: 100ms}
+routing: {policy: least-load, max_attempts: 1}
+admission: {enabled: false}
+warmup: {enabled: false}
+timeouts: {default: 120s, max: 600s}

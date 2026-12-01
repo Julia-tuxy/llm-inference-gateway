@@ -1,0 +1,46 @@
+# Gateway in front of 4 vLLM replicas of Qwen2.5-7B-Instruct, one per RTX 4090,
+# as started by scripts/gpu/start_vllm.sh (ports 8001-8004).
+#   ./bin/gateway -config configs/gateway-4x4090.yaml
+listen: ":18080"
+admin_listen: ":19090"
+max_body_bytes: 8388608
+
+pools:
+  - name: stable
+    static:
+      - "http://localhost:8001"   # GPU 0
+
+health:
+  path: /health
+  interval: 2s
+  timeout: 1s
+  healthy_threshold: 1
+  unhealthy_threshold: 3
+  metrics_path: /metrics
+  scrape_interval: 250ms
+
+routing:
+  policy: least-load
+  max_attempts: 2
+  queue_weight: 1.0
+  metrics_staleness: 2s
+
+admission:
+  enabled: true
+  max_inflight_per_backend: 12   # below vLLM --max-num-seqs 16
+  max_queue: 32
+  max_queue_wait: 1s
+
+warmup:
+  enabled: true
+  model: "qwen2.5-7b"            # vLLM --served-model-name
+  prompt_tokens: [16, 512, 2048]
+  max_tokens: 8
+  timeout: 300s
+
+canary:
+  enabled: false
+
+timeouts:
+  default: 120s
+  max: 600s

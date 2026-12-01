@@ -34,11 +34,14 @@ if [ ! -x "$VENV/bin/vllm" ]; then
   echo ">> installing vLLM $VLLM_VERSION into $VENV"
   if command -v uv >/dev/null 2>&1; then
     uv venv "$VENV" --python 3.12
-    VIRTUAL_ENV=$VENV uv pip install "vllm==$VLLM_VERSION"
+    # Some images preset UV_NO_CACHE=1, which unpacks ~9 GB of wheels into
+    # TMPDIR; on a small root disk point UV_CACHE_DIR/TMPDIR at a large tmpfs
+    # (e.g. /dev/shm) before running this script.
+    (unset UV_NO_CACHE; VIRTUAL_ENV=$VENV uv pip install "vllm==$VLLM_VERSION" "transformers>=4.56,<5")
   else
     python3 -m venv "$VENV"
     "$VENV/bin/pip" install -U pip
-    "$VENV/bin/pip" install "vllm==$VLLM_VERSION"
+    "$VENV/bin/pip" install "vllm==$VLLM_VERSION" "transformers>=4.56,<5"  # vLLM 0.11 breaks on transformers 5
   fi
 fi
 

@@ -51,6 +51,11 @@ Measured against simulated vLLM replicas (`cmd/mockvllm`), so absolute numbers
 are time-scaled. See [bench/RESULTS.md](bench/RESULTS.md) for setup, full
 tables and caveats.
 
+Real-GPU measurements (Qwen2.5-7B-Instruct on 4× RTX 4090, process-level, no
+Kubernetes) are in [bench/GPU_RESULTS.md](bench/GPU_RESULTS.md); the table below
+is simulator-only. [bench/README.md](bench/README.md) lists every result set and
+how they differ.
+
 | scenario | baseline | with gateway feature |
 |---|---|---|
 | Mixed short/long workload, 24 QPS, 4 replicas | round-robin p99 TTFT | **−37%** median over 3 seeds (range −25% to −51%) with least-load |

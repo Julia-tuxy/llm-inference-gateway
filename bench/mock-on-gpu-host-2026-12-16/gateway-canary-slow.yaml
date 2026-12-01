@@ -1,0 +1,21 @@
+listen: ":18080"
+admin_listen: ":19090"
+pools:
+  - name: stable
+    static:
+      - "http://localhost:18001"
+      - "http://localhost:18002"
+      - "http://localhost:18003"
+  - name: canary
+    static: ["http://localhost:18009"]
+health: {interval: 1s, timeout: 1s, scrape_interval: 100ms}
+routing: {policy: least-load, max_attempts: 2}
+admission: {enabled: false}
+warmup: {enabled: false}
+canary:
+  enabled: true
+  auto_start: true
+  steps: [10, 25]
+  step_interval: 6s
+  min_requests: 30
+  slo: {ttft_p99: 1.5s, max_error_rate: 0.02}

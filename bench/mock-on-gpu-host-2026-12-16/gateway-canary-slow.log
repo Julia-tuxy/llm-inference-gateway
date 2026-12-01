@@ -1,0 +1,21 @@
+{"time":"2026-12-16T20:56:34.553062454Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:18001"}
+{"time":"2026-12-16T20:56:34.553316761Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:18002"}
+{"time":"2026-12-16T20:56:34.553370866Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:18003"}
+{"time":"2026-12-16T20:56:34.553372742Z","level":"INFO","msg":"admin listening","addr":":19090"}
+{"time":"2026-12-16T20:56:34.553721989Z","level":"INFO","msg":"gateway listening","addr":":18080","policy":"least-load"}
+{"time":"2026-12-16T20:56:34.553359501Z","level":"INFO","msg":"backend added","pool":"canary","backend":"http://localhost:18009"}
+{"time":"2026-12-16T20:56:34.55523934Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:18003","healthy":true}
+{"time":"2026-12-16T20:56:34.555306684Z","level":"INFO","msg":"routable backends changed","count":1}
+{"time":"2026-12-16T20:56:34.5553335Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:18001","healthy":true}
+{"time":"2026-12-16T20:56:34.555358059Z","level":"INFO","msg":"backend health changed","pool":"canary","backend":"localhost:18009","healthy":true}
+{"time":"2026-12-16T20:56:34.555384835Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:18002","healthy":true}
+{"time":"2026-12-16T20:56:34.555437129Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T20:56:34.555393471Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T20:56:35.554616389Z","level":"INFO","msg":"canary rollout started","component":"canary","weight_percent":10}
+{"time":"2026-12-16T20:56:35.554697269Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T20:56:40.554018633Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":7,"error_rate":0,"ttft_p99":"1.322270506s","weight_percent":10}
+{"time":"2026-12-16T20:56:46.554244881Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":17,"error_rate":0,"ttft_p99":"1.947993233s","weight_percent":10}
+{"time":"2026-12-16T20:56:52.554593428Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":28,"error_rate":0,"ttft_p99":"4.982024595s","weight_percent":10}
+{"time":"2026-12-16T20:56:58.554010775Z","level":"WARN","msg":"canary rolled back","component":"canary","reason":"p99 TTFT above SLO"}
+{"time":"2026-12-16T20:56:58.554107005Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T20:56:58.554116193Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"rollback","requests":48,"error_rate":0,"ttft_p99":"6.312264172s","weight_percent":10}

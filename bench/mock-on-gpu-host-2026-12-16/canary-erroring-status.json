@@ -1,0 +1,30 @@
+{
+  "state": "rolled_back",
+  "step": 0,
+  "weight_percent": 0,
+  "reason": "error rate above SLO",
+  "history": [
+    {
+      "at": "2026-12-16T20:55:49.079553808Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 13,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 470473403,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T20:55:55.079170618Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 37,
+      "errors": 1,
+      "error_rate": 0.02702702702702703,
+      "ttft_p99_ns": 851967804,
+      "decision": "rollback",
+      "reason": "error rate above SLO"
+    }
+  ]
+}

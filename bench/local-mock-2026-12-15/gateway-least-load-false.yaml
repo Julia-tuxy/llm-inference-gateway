@@ -1,0 +1,13 @@
+listen: ":18080"
+admin_listen: ":19090"
+pools:
+  - name: stable
+    static:
+      - "http://localhost:18001"
+      - "http://localhost:18002"
+      - "http://localhost:18003"
+      - "http://localhost:18004"
+health: {interval: 1s, timeout: 1s, scrape_interval: 100ms}
+routing: {policy: least-load, max_attempts: 2, queue_weight: 1.0, metrics_staleness: 1s}
+admission: {enabled: false, max_inflight_per_backend: 8, max_queue: 32, max_queue_wait: 500ms}
+timeouts: {default: 120s, max: 600s}

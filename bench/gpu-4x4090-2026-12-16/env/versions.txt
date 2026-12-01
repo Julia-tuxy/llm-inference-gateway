@@ -1,0 +1,5 @@
+go version go1.23.4 linux/amd64
+Python 3.12.3
+vllm 0.11.0
+torch 2.8.0+cu128 cuda 12.8
+transformers 4.57.6

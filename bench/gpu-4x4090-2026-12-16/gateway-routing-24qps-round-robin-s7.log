@@ -1,0 +1,13 @@
+{"time":"2026-12-16T21:19:12.014447049Z","level":"INFO","msg":"admin listening","addr":":19090"}
+{"time":"2026-12-16T21:19:12.014573274Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8001"}
+{"time":"2026-12-16T21:19:12.014717492Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8002"}
+{"time":"2026-12-16T21:19:12.014741414Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8003"}
+{"time":"2026-12-16T21:19:12.014770156Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8004"}
+{"time":"2026-12-16T21:19:12.014685242Z","level":"INFO","msg":"gateway listening","addr":":18080","policy":"round-robin"}
+{"time":"2026-12-16T21:19:12.017914341Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8002","healthy":true}
+{"time":"2026-12-16T21:19:12.017995761Z","level":"INFO","msg":"routable backends changed","count":2}
+{"time":"2026-12-16T21:19:12.017955792Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8004","healthy":true}
+{"time":"2026-12-16T21:19:12.018042266Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8001","healthy":true}
+{"time":"2026-12-16T21:19:12.018125581Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T21:19:12.025258835Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8003","healthy":true}
+{"time":"2026-12-16T21:19:12.025296353Z","level":"INFO","msg":"routable backends changed","count":4}

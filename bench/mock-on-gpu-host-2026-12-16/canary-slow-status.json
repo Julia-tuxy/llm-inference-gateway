@@ -1,0 +1,52 @@
+{
+  "state": "rolled_back",
+  "step": 0,
+  "weight_percent": 0,
+  "reason": "p99 TTFT above SLO",
+  "history": [
+    {
+      "at": "2026-12-16T20:56:40.554002168Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 7,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 1322270506,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T20:56:46.55422094Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 17,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 1947993233,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T20:56:52.55457058Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 28,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 4982024595,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T20:56:58.55397835Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 48,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 6312264172,
+      "decision": "rollback",
+      "reason": "p99 TTFT above SLO"
+    }
+  ]
+}

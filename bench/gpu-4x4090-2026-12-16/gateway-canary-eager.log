@@ -1,0 +1,30 @@
+{"time":"2026-12-16T20:48:13.526300324Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8003"}
+{"time":"2026-12-16T20:48:13.526618046Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8001"}
+{"time":"2026-12-16T20:48:13.526640609Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8002"}
+{"time":"2026-12-16T20:48:13.526313816Z","level":"INFO","msg":"backend added","pool":"canary","backend":"http://localhost:8004"}
+{"time":"2026-12-16T20:48:13.526398042Z","level":"INFO","msg":"admin listening","addr":":19090"}
+{"time":"2026-12-16T20:48:13.526415607Z","level":"INFO","msg":"gateway listening","addr":":18080","policy":"least-load"}
+{"time":"2026-12-16T20:48:13.529113026Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8003","healthy":true}
+{"time":"2026-12-16T20:48:13.529195664Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8003"}
+{"time":"2026-12-16T20:48:13.531077044Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8002","healthy":true}
+{"time":"2026-12-16T20:48:13.531095157Z","level":"INFO","msg":"backend health changed","pool":"canary","backend":"localhost:8004","healthy":true}
+{"time":"2026-12-16T20:48:13.531129983Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8001","healthy":true}
+{"time":"2026-12-16T20:48:13.531190936Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8002"}
+{"time":"2026-12-16T20:48:13.532544959Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8001"}
+{"time":"2026-12-16T20:48:13.532558957Z","level":"INFO","msg":"warming backend","pool":"canary","backend":"localhost:8004"}
+{"time":"2026-12-16T20:48:13.99030278Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8001","took":"457.744019ms"}
+{"time":"2026-12-16T20:48:13.990337175Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8002","took":"459.141909ms"}
+{"time":"2026-12-16T20:48:13.99038212Z","level":"INFO","msg":"routable backends changed","count":2}
+{"time":"2026-12-16T20:48:13.993967215Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8003","took":"464.769153ms"}
+{"time":"2026-12-16T20:48:13.994025907Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T20:48:14.244302052Z","level":"INFO","msg":"backend warm","pool":"canary","backend":"localhost:8004","took":"713.076595ms"}
+{"time":"2026-12-16T20:48:14.244354423Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T20:48:14.526819087Z","level":"INFO","msg":"canary rollout started","component":"canary","weight_percent":10}
+{"time":"2026-12-16T20:48:14.526896494Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T20:48:28.52716908Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":12,"error_rate":0,"ttft_p99":"206.043938ms","weight_percent":10}
+{"time":"2026-12-16T20:48:43.526456121Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":35,"error_rate":0,"ttft_p99":"303.727305ms","weight_percent":10}
+{"time":"2026-12-16T20:48:58.526385072Z","level":"INFO","msg":"canary advanced","component":"canary","weight_percent":25}
+{"time":"2026-12-16T20:48:58.526466872Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T20:48:58.526533338Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"advance","requests":60,"error_rate":0,"ttft_p99":"303.727305ms","weight_percent":10}
+{"time":"2026-12-16T20:49:13.527213304Z","level":"INFO","msg":"canary promoted","component":"canary","weight_percent":25}
+{"time":"2026-12-16T20:49:13.527318735Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"promote","requests":50,"error_rate":0,"ttft_p99":"855.327015ms","weight_percent":25}

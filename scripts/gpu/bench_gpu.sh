@@ -146,8 +146,15 @@ bench_routing() {
     echo
     header
     for policy in round-robin least-load; do
-      start_gateway "routing-$policy" "$policy" false false
-      loadgen "routing-$policy-s$SEED" "run:$DURATION@$QPS"
+      local label="routing-${QPS}qps-$policy-s$SEED"
+      start_gateway "$label" "$policy" false false
+      # Sample per-replica load (gateway in-flight + scraped vLLM queue) every 0.5s.
+      ( while :; do printf '{"t":%s,"backends":%s}\n' "$(date +%s.%N)" \
+          "$(curl -s "http://localhost:$ADMIN_PORT/admin/backends" | tr -d '\n')"; sleep 0.5; done ) >"$RAW/$label-backends.jsonl" &
+      local sampler=$!
+      loadgen "$label" "run:$DURATION@$QPS"
+      kill "$sampler" 2>/dev/null || true
+      curl -s "http://localhost:$ADMIN_PORT/metrics" >"$RAW/$label-gateway-metrics.txt"
       stop_gateway
     done
     echo
@@ -205,24 +212,40 @@ bench_canary_variant() { # <name> <extra vLLM args for the GPU 3 replica>
     -seed "$SEED" -long-frac "$LONG_FRAC" -out "$RAW/canary-$name.json" >/dev/null
   curl -s "http://localhost:$ADMIN_PORT/admin/canary" >"$RAW/canary-$name-status.json"
   stop_gateway
-  python3 - "$name" "$RAW/canary-$name-status.json" "$RAW/canary-$name.json" <<'PY'
+  python3 - "$name" "$RAW/canary-$name-status.json" "$RAW/canary-$name.json" "$RAW/gateway-canary-$name.log" <<'PY'
 import json, sys
+from datetime import datetime
 name, status, run = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3]))
 steps = " -> ".join(f"{v['weight_percent']}%:{v['decision']}" for v in status.get("history", []))
 s = [s for s in run["summaries"] if s["label"].endswith("/all")][0]
-print(f"| {name} | {status.get('state')} | {steps} | {status.get('reason','')} | {s['sent']} | {s['errors']} |")
+# Time from the rollout starting (canary weight > 0, i.e. the candidate first
+# receives traffic) to the final decision (weight -> 0 on rollback).
+def ts(line):
+    t = json.loads(line)["time"]
+    return datetime.fromisoformat(t[:26].rstrip("Z") + "+00:00")
+start = end = None
+for line in open(sys.argv[4]):
+    if '"canary rollout started"' in line and start is None:
+        start = ts(line)
+    elif ('"canary rolled back"' in line or '"canary promoted"' in line) and start and end is None:
+        end = ts(line)
+dt = f"{(end - start).total_seconds():.1f}s" if start and end else "n/a"
+print(f"| {name} | {status.get('state')} | {steps} | {status.get('reason','')} | {dt} | {s['sent']} | {s['errors']} |")
 PY
 }
 
 bench_canary() {
-  echo ">> canary: GPU 3 as canary (healthy, then --enforce-eager = no CUDA graphs)"
+  echo ">> canary: GPU 3 as canary (healthy; --enforce-eager = no CUDA graphs; --max-num-seqs 2 = misconfigured batch size)"
   {
     echo "### Canary rollout (3 stable + 1 canary replica, steps 10/25%, 15s windows, SLO p99 TTFT <= ${CANARY_TTFT_SLO:-1s})"
     echo
-    echo "| canary | final state | analysis windows | reason | client requests | client errors |"
-    echo "|---|---|---|---|---:|---:|"
+    echo "min_requests per verdict: 50, SLO error rate <= 2%"
+    echo
+    echo "| canary | final state | analysis windows | reason | rollout start -> decision | client requests | client errors |"
+    echo "|---|---|---|---|---:|---:|---:|"
     bench_canary_variant healthy ""
     bench_canary_variant eager "--enforce-eager"
+    bench_canary_variant seqs2 "--max-num-seqs 2"
     echo
   } | tee -a "$RAW/results.md"
   echo ">> restoring GPU 3 replica"

@@ -1,0 +1,32 @@
+{"time":"2026-12-16T20:45:02.183128948Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8001"}
+{"time":"2026-12-16T20:45:02.183323792Z","level":"INFO","msg":"backend added","pool":"canary","backend":"http://localhost:8004"}
+{"time":"2026-12-16T20:45:02.183385647Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8002"}
+{"time":"2026-12-16T20:45:02.183413045Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8003"}
+{"time":"2026-12-16T20:45:02.183401357Z","level":"INFO","msg":"admin listening","addr":":19090"}
+{"time":"2026-12-16T20:45:02.183998506Z","level":"INFO","msg":"gateway listening","addr":":18080","policy":"least-load"}
+{"time":"2026-12-16T20:45:02.18641968Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8001","healthy":true}
+{"time":"2026-12-16T20:45:02.186458547Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8002","healthy":true}
+{"time":"2026-12-16T20:45:02.186508388Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8001"}
+{"time":"2026-12-16T20:45:02.186537314Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8002"}
+{"time":"2026-12-16T20:45:02.186709597Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8003","healthy":true}
+{"time":"2026-12-16T20:45:02.18678387Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8003"}
+{"time":"2026-12-16T20:45:02.186960332Z","level":"INFO","msg":"backend health changed","pool":"canary","backend":"localhost:8004","healthy":true}
+{"time":"2026-12-16T20:45:02.187005117Z","level":"INFO","msg":"warming backend","pool":"canary","backend":"localhost:8004"}
+{"time":"2026-12-16T20:45:02.803372329Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8003","took":"615.982603ms"}
+{"time":"2026-12-16T20:45:02.803544485Z","level":"INFO","msg":"routable backends changed","count":1}
+{"time":"2026-12-16T20:45:02.804288797Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8001","took":"617.777909ms"}
+{"time":"2026-12-16T20:45:02.804355822Z","level":"INFO","msg":"routable backends changed","count":2}
+{"time":"2026-12-16T20:45:02.807777126Z","level":"INFO","msg":"backend warm","pool":"canary","backend":"localhost:8004","took":"620.730642ms"}
+{"time":"2026-12-16T20:45:02.807900373Z","level":"INFO","msg":"routable backends changed","count":2}
+{"time":"2026-12-16T20:45:02.818473694Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8002","took":"631.942129ms"}
+{"time":"2026-12-16T20:45:02.818503976Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T20:45:03.18377959Z","level":"INFO","msg":"canary rollout started","component":"canary","weight_percent":10}
+{"time":"2026-12-16T20:45:03.183854145Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T20:45:17.184042237Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":14,"error_rate":0,"ttft_p99":"211.195688ms","weight_percent":10}
+{"time":"2026-12-16T20:45:32.184321871Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":40,"error_rate":0,"ttft_p99":"211.195688ms","weight_percent":10}
+{"time":"2026-12-16T20:45:47.183748379Z","level":"INFO","msg":"canary advanced","component":"canary","weight_percent":25}
+{"time":"2026-12-16T20:45:47.183955798Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"advance","requests":62,"error_rate":0,"ttft_p99":"219.797023ms","weight_percent":10}
+{"time":"2026-12-16T20:45:47.183839463Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T20:46:02.18429236Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":47,"error_rate":0,"ttft_p99":"283.800433ms","weight_percent":25}
+{"time":"2026-12-16T20:46:17.183754559Z","level":"INFO","msg":"canary promoted","component":"canary","weight_percent":25}
+{"time":"2026-12-16T20:46:17.183891825Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"promote","requests":100,"error_rate":0,"ttft_p99":"292.559621ms","weight_percent":25}

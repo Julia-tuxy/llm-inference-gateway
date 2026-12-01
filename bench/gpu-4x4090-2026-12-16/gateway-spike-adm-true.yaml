@@ -1,0 +1,14 @@
+listen: ":18080"
+admin_listen: ":19090"
+pools:
+  - name: stable
+    static:
+      - "http://localhost:8001"
+      - "http://localhost:8002"
+      - "http://localhost:8003"
+      - "http://localhost:8004"
+health: {interval: 1s, timeout: 1s, scrape_interval: 100ms}
+routing: {policy: least-load, max_attempts: 2, queue_weight: 1.0, metrics_staleness: 1s}
+admission: {enabled: true, max_inflight_per_backend: 12, max_queue: 32, max_queue_wait: 1s}
+warmup: {enabled: false, model: "qwen2.5-7b", prompt_tokens: [16, 512, 2048], max_tokens: 8, timeout: 300s}
+timeouts: {default: 120s, max: 600s}
