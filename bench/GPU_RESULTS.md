@@ -10,8 +10,13 @@ and the load generator. **No Kubernetes was involved.** The k8s manifests,
 headless-Service discovery and the `warmer` sidecar were not exercised. The
 instance is an unprivileged container with no container engine.
 
-Raw data: [gpu-4x4090-2026-12-16/](gpu-4x4090-2026-12-16/). Hardware and software
-snapshots are in its `env/` directory.
+Raw data: [gpu-4x4090-2026-12-16/](gpu-4x4090-2026-12-16/), with hardware and software
+snapshots in its `env/` directory. The clean routing rerun with prefix caching disabled
+(section 4c) is kept separately in [gpu-4x4090-clean-2026-12-16/](gpu-4x4090-clean-2026-12-16/).
+
+> **Headline routing number:** use the clean rerun (section 4c): **−66.0%** median paired
+> p99 TTFT at 20 QPS. The earlier −77%/−79% (rounds 1 and 2) were measured with vLLM
+> prefix caching on and prompts reused across runs, which made the reduction look larger.
 
 ## 1. Environment
 
@@ -57,6 +62,7 @@ The knee is between 20 and 24 QPS. In 120 s runs, 24 QPS is **not sustainable**:
 - **Setup.** Admission off, 120 s per run, 3 seeds × 2 loads, 0 HTTP errors in every run.
 - **What "least-load" means.** The gateway's own in-flight count for each replica, plus `1.0 ×` that replica's `vllm:num_requests_waiting`, scraped every 100 ms.
 - **Two rounds.** Round 1 ran first. Round 2 repeated the same runs with per-replica load sampling added.
+- **Superseded:** both rounds ran with vLLM prefix caching on and prompts that repeated across runs. Section 4c reruns the comparison cleanly, and its numbers replace these.
 
 ### p99 TTFT, absolute values
 
@@ -109,6 +115,80 @@ The TTFT improvement did not come at the expense of throughput or errors.
 - Which replica ran hot under round-robin changed from seed to seed: GPU 3 for seed 42, GPU 0 for seed 7, GPU 2 for seed 1234. All four replicas measured the same unloaded speed, so the imbalance comes from the arrival pattern, not from a slower GPU.
 - **Prefix-cache effect.** vLLM's logs show a prefix-cache hit rate of 14–28% during the round-2 runs at 20 QPS, similar for both policies in each pair (within about 6 points), and 0–18% at 24 QPS. Round 1 at 20 QPS can't be checked because its gateway logs were overwritten. Rounds 1 and 2 agree to within a few percent, so the relative comparison looks sound. Absolute TTFT at 20 QPS may be somewhat lower than with no caching. See `prefix-cache-by-experiment.md`.
 - At 24 QPS, every replica is queued about 80–90% of the time under both policies. Least-load still cuts the in-flight spread from about 24 to about 2.5, but it can't remove a backlog caused by overall overload. That is why the gain shrinks to −14% to −30%.
+
+## 4c. Clean rerun: prefix caching disabled (final routing result)
+
+**Why:** rounds 1 and 2 (section 4) ran with vLLM's automatic prefix caching on, and loadgen's prompt counter restarted in every run, so replicas partly answered prefill from cache (14–28% hit rate during round-2 runs at 20 QPS). This rerun removes that confound.
+
+**Changes from section 4:**
+- **vLLM:** all 4 replicas were restarted with `--no-enable-prefix-caching`. `enable_prefix_caching=False` is confirmed in each replica's startup config, and the vLLM counters show 0 prefix-cache queries and 0 hits in every run.
+- **Identical traces:** within each seed, both policies got the same prompt nonce (`-prompt-nonce`), so their request traces are byte-identical: same arrival times, request kinds and prompt text. The analysis checks arrival times and kinds for every pair.
+- **Unchanged:** model, 4 replicas, `--max-num-seqs 16`, mix (70% short 64→32 tokens, 30% long 2,000→256 tokens), `ignore_eos`, 8 warm-up requests, 120 s runs, admission off, routing algorithm and parameters.
+- **Small differences from section 4:**
+  - Prompts are about 17 tokens longer, from the `request <16-hex nonce>-<n>: ` prefix. Measured with vLLM `/tokenize` for one sample nonce: 70 → 87 tokens on a short prompt.
+  - vLLM config differs only in prefix caching.
+- **Timing:** about 28 minutes of GPU time, 22:33–23:00 UTC.
+
+**Data and tools:**
+- Raw data: `gpu-4x4090-clean-2026-12-16/`. Each run has `routing-<qps>qps-<policy>-s<seed>.json` (per request), `-backends.jsonl` (per-replica load every 0.5 s), `-gateway-metrics.txt`, `-vllm-before.txt` / `-vllm-after.txt` (vLLM counters) and `gateway-*.yaml`/`.log`.
+- vLLM logs and command lines are in `vllm/` and `env/`.
+- Tables come from `scripts/gpu/routing_summary.py` (`routing-summary.md`) and `scripts/gpu/analyze_routing.py` (`routing-per-replica.md`).
+
+### Results
+
+| QPS | seed | policy | sent | achieved req/s | success | 429 / errors | TTFT p50 | TTFT p99 | output tok/s | prefix-cache hits |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 | 42 | round-robin | 2,455 | 20.46 | 100% | 0 / 0 | 0.180 s | 2.147 s | 1,891 | 0 |
+| 20 | 42 | least-load | 2,455 | 20.46 | 100% | 0 / 0 | 0.076 s | 0.731 s | 1,912 | 0 |
+| 20 | 7 | round-robin | 2,421 | 20.18 | 100% | 0 / 0 | 0.221 s | 3.124 s | 1,965 | 0 |
+| 20 | 7 | least-load | 2,421 | 20.18 | 100% | 0 / 0 | 0.196 s | 1.021 s | 1,972 | 0 |
+| 20 | 1234 | round-robin | 2,476 | 20.63 | 100% | 0 / 0 | 0.493 s | 4.359 s | 1,987 | 0 |
+| 20 | 1234 | least-load | 2,476 | 20.63 | 100% | 0 / 0 | 0.227 s | 1.879 s | 2,004 | 0 |
+| 24 | 42 | round-robin | 2,936 | 24.47 | 100% | 0 / 0 | 3.489 s | 10.971 s | 2,140 | 0 |
+| 24 | 42 | least-load | 2,936 | 24.47 | 100% | 0 / 0 | 2.306 s | 9.139 s | 2,165 | 0 |
+| 24 | 7 | round-robin | 2,886 | 24.05 | 100% | 0 / 0 | 6.073 s | 15.066 s | 2,137 | 0 |
+| 24 | 7 | least-load | 2,886 | 24.05 | 100% | 0 / 0 | 5.548 s | 12.240 s | 2,118 | 0 |
+| 24 | 1234 | round-robin | 2,912 | 24.27 | 100% | 0 / 0 | 8.639 s | 15.568 s | 2,099 | 0 |
+| 24 | 1234 | least-load | 2,912 | 24.27 | 100% | 0 / 0 | 8.542 s | 13.898 s | 2,158 | 0 |
+
+### Paired p99 TTFT reduction vs earlier rounds
+
+| QPS | seed | round 1 | round 2 | **clean** |
+|---:|---:|---:|---:|---:|
+| 20 | 42 | −79.0% | −80.2% | **−66.0%** |
+| 20 | 7 | −77.0% | −78.9% | **−67.3%** |
+| 20 | 1234 | −70.0% | −71.9% | **−56.9%** |
+| 20 | median | −77.0% | −78.9% | **−66.0%** |
+| 24 | 42 | −29.9% | −24.7% | **−16.7%** |
+| 24 | 7 | −13.8% | −17.0% | **−18.8%** |
+| 24 | 1234 | −29.6% | −16.2% | **−10.7%** |
+| 24 | median | −29.6% | −17.0% | **−16.7%** |
+
+Output throughput was within −0.9% to +2.8% between the policies in every clean pair, and least-load was lower only once (24 QPS, seed 7: 2,118 vs 2,137 tok/s). Every request succeeded, with no 429s.
+
+### Per-replica load (clean, 20 QPS)
+
+| run | in-flight spread across replicas, mean / p99 | replica-samples with vLLM queue > 0 | max vLLM queue | request share per replica |
+|---|---:|---:|---:|---|
+| RR s42 | 9.0 / 17 | 26.3% | 12 | 25.0% each |
+| LL s42 | 1.6 / 7 | 9.6% | 7 | 23.4–26.7% |
+| RR s7 | 9.8 / 20 | 35.1% | 19 | 25.0% each |
+| LL s7 | 1.6 / 5 | 21.1% | 6 | 23.9–26.6% |
+| RR s1234 | 14.6 / 29 | 53.8% | 24 | 25.0% each |
+| LL s1234 | 1.6 / 4 | 38.8% | 11 | 24.6–25.8% |
+
+At 24 QPS, the in-flight spread was 22.7–27.6 under round-robin and 2.8–3.6 under least-load. Replicas were queued in 83–91% of samples under both policies.
+
+### Discrepancies vs the original rounds
+- **The reduction is smaller.** At 20 QPS the median paired p99 reduction is −66.0% clean, against −77.0% (round 1) and −78.9% (round 2): about 11–13 points less. At 24 QPS the clean median (−16.7%) matches round 2 (−17.0%) but is below round 1 (−29.6%).
+- **Absolute TTFT is higher under both policies, but least-load's tail grew more.**
+  - Round-robin p99 at 20 QPS rose by 9–41% (1.97 / 2.22 / 3.30 s → 2.15 / 3.12 / 4.36 s).
+  - Least-load p99 roughly doubled (0.39 / 0.47 / 0.93 s → 0.73 / 1.02 / 1.88 s).
+  - With caching on, cached prefills made the fleet less loaded. Least-load's tail sits close to the "no queueing" floor, so its relative improvement shrinks once every prompt is fully prefilled. This is an interpretation, not separately tested.
+- **The fleet is busier without caching.** Under least-load, the vLLM queue was non-empty in 10–39% of samples, against 2–10% in round 2. The mechanism is unchanged: round-robin's in-flight imbalance (mean spread 9–15) against least-load's (about 1.6).
+- **Not the cause:** the prompts are about 17 tokens longer (about +0.8% on 2,004-token long prompts and about +24% on short prompts, from 70 to 87 tokens). Short prompts are cheap to prefill. This makes the clean workload slightly heavier, not lighter, and it affects both policies equally.
+
+**Conclusion:** load-aware routing reduced p99 TTFT by **66% (median of 3 paired seeds, range 57–67%) at 20 QPS** with prefix caching disabled, identical traces, equal throughput and no errors. Use this number instead of the earlier 77–79%.
 
 ## 5. Admission control under a 3× spike
 
@@ -263,6 +343,9 @@ The setup is the same as section 7 (14 QPS, steps 10/25%, 15 s windows, `min_req
 - **vLLM logs for GPU 3:** `start_vllm.sh` overwrites a replica's log on restart, and GPU 3 was restarted for every canary and TPOT variant. `vllm/gpu3.log` covers the last instance (healthy, started 22:22). `vllm/gpu3-instance-started-2026-12-16T20-54.log` covers the instance that served routing round 2 and the `aa` round. Logs of earlier GPU 3 instances (sweep, routing round 1, spike, cancellation, first canary runs) were lost. GPUs 0–2 were never restarted, so their logs are complete.
 - **One failed launch:** the first `canary-tpot` launch exited immediately because of a quoting bug in the variant list. It produced no data. Fixed and rerun.
 
+- **Clean rerun restart:** restarting all replicas for section 4c overwrote the vLLM logs of GPUs 0–2 on the box. Their full logs up to 22:26 UTC were already backed up in `gpu-4x4090-2026-12-16/vllm/`, and the replicas were idle between 22:26 and the restart. The logs of the clean instances are in `gpu-4x4090-clean-2026-12-16/vllm/`.
+- **Sections 5–7 were not rerun** with prefix caching disabled. Their measured hit rates are in `prefix-cache-by-experiment.md`: spike, cancellation and the healthy canary were at 0–3%.
+
 ## 10. Reproducing
 
 ```bash
@@ -280,6 +363,13 @@ EXTRA_ARGS=--enforce-eager bash scripts/gpu/start_vllm.sh one 3
 GPUS="0 1 2 3" bash scripts/gpu/tpot_ab.sh ab2
 python3 scripts/gpu/tpot_analyze.py bench/gpu-raw/tpot ab2
 CANARY_QPS=14 CANARY_TPOT_SLO=59.84ms bash scripts/gpu/bench_gpu.sh canary-tpot
+# Clean routing rerun (section 4c): prefix caching off, identical traces per pair
+bash scripts/gpu/start_vllm.sh stop
+EXTRA_ARGS=--no-enable-prefix-caching bash scripts/gpu/start_vllm.sh start
+export RAW=bench/gpu-raw-clean PAIRED_TRACE=1
+for q in 20 24; do for s in 42 7 1234; do SEED=$s QPS=$q DURATION=120s bash scripts/gpu/bench_gpu.sh routing; done; done
+python3 scripts/gpu/routing_summary.py bench/gpu-raw-clean
+python3 scripts/gpu/analyze_routing.py bench/gpu-raw-clean
 ```
 
 The exact run sequences are saved in `env/` (`main.sh`, `canary.sh`, `routing2.sh`, `canary-tpot` launch in `ctpot.log`).

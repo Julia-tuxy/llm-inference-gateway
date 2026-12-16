@@ -5,6 +5,7 @@ Each result set below has a different execution environment. Don't mix their num
 | set | where | backend | orchestration | write-up | raw data |
 |---|---|---|---|---|---|
 | **A. Real GPU** (2026-12-16) | Vast.ai host, 4× RTX 4090 48 GB | real vLLM 0.11.0, Qwen2.5-7B-Instruct | plain processes, **no Kubernetes** | [GPU_RESULTS.md](GPU_RESULTS.md) | [gpu-4x4090-2026-12-16/](gpu-4x4090-2026-12-16/) |
+| **A2. Real GPU, clean routing rerun** (2026-12-16) | same host as A | real vLLM 0.11.0, **prefix caching disabled** | plain processes, **no Kubernetes** | [GPU_RESULTS.md](GPU_RESULTS.md) §4c | [gpu-4x4090-clean-2026-12-16/](gpu-4x4090-clean-2026-12-16/) |
 | **B. Local simulator** (2026-12-15) | local machine | `cmd/mockvllm` (time-scaled simulator) | plain processes, **no Kubernetes** | [RESULTS.md](RESULTS.md) | [local-mock-2026-12-15/](local-mock-2026-12-15/) |
 | **C. Simulator canary on the GPU host** (2026-12-16) | the Vast.ai host from A, CPU only | `cmd/mockvllm` | plain processes | this file, below | [mock-on-gpu-host-2026-12-16/](mock-on-gpu-host-2026-12-16/) |
 | **D. Gateway overhead vs mock backend** | local Linux container, 6 CPUs (as reported) | mock backend | unknown | this file, below | **not located** |
@@ -18,6 +19,8 @@ Two caveats to know before quoting numbers:
 
 - Before the loadgen fix, repeated runs reused prompts, so vLLM's prefix cache answered part of the prefill. Per-experiment hit rates are in `gpu-4x4090-2026-12-16/prefix-cache-by-experiment.md`.
 - The `--enforce-eager` TPOT investigation (section 7b) found a reproducible ~5% decode regression that the TPOT SLO did not detect.
+
+The routing numbers in A were confounded by prefix caching. **A2 holds the clean routing result (−66.0% median paired p99 TTFT at 20 QPS) and supersedes A's −77%/−79%.** A's routing data is kept unchanged for comparison.
 
 `gpu-raw/` (gitignored) is an earlier, partial copy of the same data. It is superseded by `gpu-4x4090-2026-12-16/`.
 
