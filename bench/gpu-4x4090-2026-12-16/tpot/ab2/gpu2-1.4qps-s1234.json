@@ -1,0 +1,754 @@
+{
+  "phases": [
+    {
+      "name": "run",
+      "duration": 60000000000,
+      "qps": 1.4
+    }
+  ],
+  "results": [
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 1680429172,
+      "status": 200,
+      "ttft": 39033684,
+      "e2e": 547130167,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 2322416419,
+      "status": 200,
+      "ttft": 38239675,
+      "e2e": 545228275,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 3379982031,
+      "status": 200,
+      "ttft": 37611206,
+      "e2e": 544395925,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 3972411276,
+      "status": 200,
+      "ttft": 35856157,
+      "e2e": 542750350,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 5532941174,
+      "status": 200,
+      "ttft": 205674234,
+      "e2e": 4625715079,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 8710626362,
+      "status": 200,
+      "ttft": 33420475,
+      "e2e": 729770226,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 8828902849,
+      "status": 200,
+      "ttft": 215465275,
+      "e2e": 4754431363,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 10294145527,
+      "status": 200,
+      "ttft": 211871436,
+      "e2e": 4733260862,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 12264162180,
+      "status": 200,
+      "ttft": 44757680,
+      "e2e": 583478811,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 12323870574,
+      "status": 200,
+      "ttft": 41016106,
+      "e2e": 575186825,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 14347969140,
+      "status": 200,
+      "ttft": 211068683,
+      "e2e": 5056251191,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 14731023086,
+      "status": 200,
+      "ttft": 38079953,
+      "e2e": 567610218,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 16134392913,
+      "status": 200,
+      "ttft": 42231667,
+      "e2e": 568375777,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 17752329782,
+      "status": 200,
+      "ttft": 206868339,
+      "e2e": 5404752977,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 17921712662,
+      "status": 200,
+      "ttft": 219811530,
+      "e2e": 5252450600,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 17984731992,
+      "status": 200,
+      "ttft": 178460673,
+      "e2e": 898547469,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 18156483520,
+      "status": 200,
+      "ttft": 208599673,
+      "e2e": 5070635610,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 18499738715,
+      "status": 200,
+      "ttft": 44102502,
+      "e2e": 604599568,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 18626721469,
+      "status": 200,
+      "ttft": 45179531,
+      "e2e": 601785347,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 18888488559,
+      "status": 200,
+      "ttft": 35157783,
+      "e2e": 585924621,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 18979856690,
+      "status": 200,
+      "ttft": 35899333,
+      "e2e": 580475084,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 19728550541,
+      "status": 200,
+      "ttft": 205516912,
+      "e2e": 4857223453,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 19742898068,
+      "status": 200,
+      "ttft": 216271044,
+      "e2e": 761217292,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 19783012868,
+      "status": 200,
+      "ttft": 176167698,
+      "e2e": 721382742,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 20948779607,
+      "status": 200,
+      "ttft": 32331424,
+      "e2e": 750248760,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 21183255073,
+      "status": 200,
+      "ttft": 30559514,
+      "e2e": 747175338,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 21357019104,
+      "status": 200,
+      "ttft": 217655881,
+      "e2e": 4608443416,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 22733528563,
+      "status": 200,
+      "ttft": 32655820,
+      "e2e": 583786267,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 23267167892,
+      "status": 200,
+      "ttft": 32878109,
+      "e2e": 565630091,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 25763362440,
+      "status": 200,
+      "ttft": 32022880,
+      "e2e": 545318114,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 26971070724,
+      "status": 200,
+      "ttft": 206923292,
+      "e2e": 4915376225,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 27496521868,
+      "status": 200,
+      "ttft": 210074592,
+      "e2e": 4777047581,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 30162073026,
+      "status": 200,
+      "ttft": 211068668,
+      "e2e": 4779463773,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 31197470202,
+      "status": 200,
+      "ttft": 45499998,
+      "e2e": 584528924,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 31866748396,
+      "status": 200,
+      "ttft": 40292292,
+      "e2e": 582108533,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 32157134786,
+      "status": 200,
+      "ttft": 29854098,
+      "e2e": 566071627,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 32258172222,
+      "status": 200,
+      "ttft": 36851848,
+      "e2e": 566976282,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 32972826841,
+      "status": 200,
+      "ttft": 216250450,
+      "e2e": 4728831510,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 34885697530,
+      "status": 200,
+      "ttft": 37776157,
+      "e2e": 564052258,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 35835159065,
+      "status": 200,
+      "ttft": 33120282,
+      "e2e": 559404340,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 36523592811,
+      "status": 200,
+      "ttft": 40365868,
+      "e2e": 733109782,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 36977479861,
+      "status": 200,
+      "ttft": 210442622,
+      "e2e": 4934571744,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 38169413960,
+      "status": 200,
+      "ttft": 209759201,
+      "e2e": 4787526531,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 38440656361,
+      "status": 200,
+      "ttft": 45544894,
+      "e2e": 578854493,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 39314562630,
+      "status": 200,
+      "ttft": 33537539,
+      "e2e": 740334981,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 39533725863,
+      "status": 200,
+      "ttft": 221224187,
+      "e2e": 4608322758,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 39889946849,
+      "status": 200,
+      "ttft": 43451688,
+      "e2e": 581151149,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 41152835821,
+      "status": 200,
+      "ttft": 29934396,
+      "e2e": 569143862,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 43046449556,
+      "status": 200,
+      "ttft": 31276485,
+      "e2e": 557914437,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 43933538339,
+      "status": 200,
+      "ttft": 38538544,
+      "e2e": 551486992,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 45547198066,
+      "status": 200,
+      "ttft": 39335279,
+      "e2e": 727689494,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 45770215187,
+      "status": 200,
+      "ttft": 211145086,
+      "e2e": 4569028984,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 46130244800,
+      "status": 200,
+      "ttft": 42169006,
+      "e2e": 574287136,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 46540698973,
+      "status": 200,
+      "ttft": 43430974,
+      "e2e": 582494862,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 46735398529,
+      "status": 200,
+      "ttft": 40978836,
+      "e2e": 576166137,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 46953180725,
+      "status": 200,
+      "ttft": 32684812,
+      "e2e": 561606221,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 47683212265,
+      "status": 200,
+      "ttft": 34794745,
+      "e2e": 567063127,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 48003614701,
+      "status": 200,
+      "ttft": 41313757,
+      "e2e": 568907647,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 48587802620,
+      "status": 200,
+      "ttft": 39239483,
+      "e2e": 565356561,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 49219471206,
+      "status": 200,
+      "ttft": 36982718,
+      "e2e": 563076972,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 50077917283,
+      "status": 200,
+      "ttft": 39575147,
+      "e2e": 562273041,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 50474118024,
+      "status": 200,
+      "ttft": 31129416,
+      "e2e": 565870232,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 50683407505,
+      "status": 200,
+      "ttft": 42234188,
+      "e2e": 581121102,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 50813986766,
+      "status": 200,
+      "ttft": 32625296,
+      "e2e": 569254360,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 50933043935,
+      "status": 200,
+      "ttft": 36690480,
+      "e2e": 569450696,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 50947454848,
+      "status": 200,
+      "ttft": 42107987,
+      "e2e": 571381435,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 51023442131,
+      "status": 200,
+      "ttft": 37435854,
+      "e2e": 566259204,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 51500615717,
+      "status": 200,
+      "ttft": 37350539,
+      "e2e": 550862980,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 51941884451,
+      "status": 200,
+      "ttft": 42279067,
+      "e2e": 562906387,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 52219585619,
+      "status": 200,
+      "ttft": 31942029,
+      "e2e": 546721270,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 52998352087,
+      "status": 200,
+      "ttft": 37971660,
+      "e2e": 544727288,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 55537980218,
+      "status": 200,
+      "ttft": 39215601,
+      "e2e": 719518994,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 55985554896,
+      "status": 200,
+      "ttft": 216106342,
+      "e2e": 5158635558,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 56124663444,
+      "status": 200,
+      "ttft": 98149215,
+      "e2e": 794297705,
+      "tokens": 32
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 56366718910,
+      "status": 200,
+      "ttft": 208624370,
+      "e2e": 4985264005,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 57279880071,
+      "status": 200,
+      "ttft": 215402983,
+      "e2e": 4824116684,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "long",
+      "start": 58319291743,
+      "status": 200,
+      "ttft": 207333868,
+      "e2e": 4610427772,
+      "tokens": 256
+    },
+    {
+      "phase": "run",
+      "kind": "short",
+      "start": 59537279986,
+      "status": 200,
+      "ttft": 46373851,
+      "e2e": 590171939,
+      "tokens": 32
+    }
+  ],
+  "summaries": [
+    {
+      "label": "gpu2-1.4qps-s1234/all",
+      "sent": 78,
+      "ok": 78,
+      "shed_429": 0,
+      "errors": 0,
+      "ttft_p50_s": 0.041016106,
+      "ttft_p90_s": 0.215402983,
+      "ttft_p99_s": 0.221224187,
+      "ttft_max_s": 0.221224187,
+      "e2e_p99_s": 5.404752977,
+      "output_tok_per_s": 117.55238239789446
+    },
+    {
+      "label": "gpu2-1.4qps-s1234/short",
+      "sent": 57,
+      "ok": 57,
+      "shed_429": 0,
+      "errors": 0,
+      "ttft_p50_s": 0.038239675,
+      "ttft_p90_s": 0.045544894,
+      "ttft_p99_s": 0.216271044,
+      "ttft_max_s": 0.216271044,
+      "e2e_p99_s": 0.898547469,
+      "output_tok_per_s": 31.207748728422214
+    },
+    {
+      "label": "gpu2-1.4qps-s1234/long",
+      "sent": 21,
+      "ok": 21,
+      "shed_429": 0,
+      "errors": 0,
+      "ttft_p50_s": 0.211068668,
+      "ttft_p90_s": 0.217655881,
+      "ttft_p99_s": 0.221224187,
+      "ttft_max_s": 0.221224187,
+      "e2e_p99_s": 5.404752977,
+      "output_tok_per_s": 93.66379360285077
+    }
+  ]
+}

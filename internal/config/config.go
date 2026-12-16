@@ -116,6 +116,7 @@ type Canary struct {
 	SLO          struct {
 		TTFTp99      Duration `yaml:"ttft_p99"`
 		MaxErrorRate float64  `yaml:"max_error_rate"`
+		TPOTp99      Duration `yaml:"tpot_p99"` // 0 = disabled
 	} `yaml:"slo"`
 }
 

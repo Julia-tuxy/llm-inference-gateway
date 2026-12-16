@@ -28,7 +28,9 @@ type Options struct {
 	Admission      *admission.Controller // optional; nil disables shedding
 	// OnResult, if set, observes every completed request (e.g. for canary
 	// analysis).
-	OnResult func(b *backend.Backend, status int, ttft time.Duration)
+	// tpot is the mean time per output token after the first, measured from
+	// SSE event arrival times (0 if fewer than two events).
+	OnResult func(b *backend.Backend, status int, ttft, tpot time.Duration)
 }
 
 // Handler forwards OpenAI-compatible requests to a vLLM replica chosen by the
@@ -75,6 +77,7 @@ type outcome struct {
 	status int  // status recorded for this request
 	retry  bool // the request never reached the backend; safe to retry
 	ttft   time.Duration
+	tpot   time.Duration
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +150,7 @@ func (h *Handler) observe(b *backend.Backend, res outcome, start time.Time) {
 	m := h.opts.Metrics
 	m.ObserveRequest(b.Pool, b.Name, res.status, res.ttft, time.Since(start))
 	if h.opts.OnResult != nil {
-		h.opts.OnResult(b, res.status, res.ttft)
+		h.opts.OnResult(b, res.status, res.ttft, res.tpot)
 	}
 	switch res.status {
 	case StatusClientClosed:
@@ -198,7 +201,9 @@ func (h *Handler) forward(ctx context.Context, w http.ResponseWriter, r *http.Re
 	w.WriteHeader(resp.StatusCode)
 
 	res := outcome{status: resp.StatusCode}
-	_, err = streamCopy(w, resp.Body, func() { res.ttft = time.Since(start) })
+	var ev sseEvents
+	_, err = streamCopy(w, resp.Body, func() { res.ttft = time.Since(start) }, ev.observe)
+	res.tpot = ev.tpot()
 	if err != nil {
 		switch {
 		case r.Context().Err() != nil:
@@ -221,7 +226,7 @@ func isDialError(err error) bool {
 // streamCopy copies src to w, flushing after every read so that SSE tokens
 // reach the client as soon as the upstream produces them. onFirst is invoked
 // once, when the first bytes arrive.
-func streamCopy(w http.ResponseWriter, src io.Reader, onFirst func()) (int64, error) {
+func streamCopy(w http.ResponseWriter, src io.Reader, onFirst func(), onData func([]byte)) (int64, error) {
 	rc := http.NewResponseController(w)
 	buf := make([]byte, 16*1024)
 	var n int64
@@ -231,6 +236,9 @@ func streamCopy(w http.ResponseWriter, src io.Reader, onFirst func()) (int64, er
 			if onFirst != nil {
 				onFirst()
 				onFirst = nil
+			}
+			if onData != nil {
+				onData(buf[:nr])
 			}
 			nw, werr := w.Write(buf[:nr])
 			n += int64(nw)
@@ -263,4 +271,43 @@ func copyHeaders(dst, src http.Header) {
 		dst.Del(h)
 	}
 	dst.Del("Content-Length")
+}
+
+// sseEvents counts streamed SSE data events ("data: {...}", excluding
+// "data: [DONE]") and when the first and last arrived, to derive time per
+// output token. vLLM sends one event per generated token step, so
+// (last - first) / (events - 1) is the mean inter-token time after the first.
+type sseEvents struct {
+	n           int
+	first, last time.Time
+	tail        []byte // carries a prefix split across reads
+}
+
+var sseMarker = []byte("data: {")
+
+func (e *sseEvents) observe(p []byte) {
+	buf := append(e.tail, p...)
+	k := bytes.Count(buf, sseMarker)
+	if k > 0 {
+		now := time.Now()
+		if e.n == 0 {
+			e.first = now
+		}
+		e.last = now
+		e.n += k
+	}
+	// Keep the last len(marker)-1 bytes so a marker split across two reads
+	// is counted once, in the read that completes it.
+	keep := len(sseMarker) - 1
+	if len(buf) < keep {
+		keep = len(buf)
+	}
+	e.tail = append(e.tail[:0], buf[len(buf)-keep:]...)
+}
+
+func (e *sseEvents) tpot() time.Duration {
+	if e.n < 2 {
+		return 0
+	}
+	return e.last.Sub(e.first) / time.Duration(e.n-1)
 }

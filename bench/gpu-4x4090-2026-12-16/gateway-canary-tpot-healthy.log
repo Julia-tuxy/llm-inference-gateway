@@ -1,0 +1,31 @@
+{"time":"2026-12-16T22:23:09.132112977Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8002"}
+{"time":"2026-12-16T22:23:09.132312265Z","level":"INFO","msg":"admin listening","addr":":19090"}
+{"time":"2026-12-16T22:23:09.132369519Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8003"}
+{"time":"2026-12-16T22:23:09.132411157Z","level":"INFO","msg":"backend added","pool":"stable","backend":"http://localhost:8001"}
+{"time":"2026-12-16T22:23:09.132243291Z","level":"INFO","msg":"backend added","pool":"canary","backend":"http://localhost:8004"}
+{"time":"2026-12-16T22:23:09.132652814Z","level":"INFO","msg":"gateway listening","addr":":18080","policy":"least-load"}
+{"time":"2026-12-16T22:23:09.135460745Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8001","healthy":true}
+{"time":"2026-12-16T22:23:09.135528503Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8001"}
+{"time":"2026-12-16T22:23:09.135558868Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8002","healthy":true}
+{"time":"2026-12-16T22:23:09.135651054Z","level":"INFO","msg":"backend health changed","pool":"stable","backend":"localhost:8003","healthy":true}
+{"time":"2026-12-16T22:23:09.13573325Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8003"}
+{"time":"2026-12-16T22:23:09.135634871Z","level":"INFO","msg":"warming backend","pool":"stable","backend":"localhost:8002"}
+{"time":"2026-12-16T22:23:09.137607154Z","level":"INFO","msg":"backend health changed","pool":"canary","backend":"localhost:8004","healthy":true}
+{"time":"2026-12-16T22:23:09.137757328Z","level":"INFO","msg":"warming backend","pool":"canary","backend":"localhost:8004"}
+{"time":"2026-12-16T22:23:09.59849076Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8002","took":"462.843309ms"}
+{"time":"2026-12-16T22:23:09.598563209Z","level":"INFO","msg":"routable backends changed","count":1}
+{"time":"2026-12-16T22:23:09.598967476Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8003","took":"463.197655ms"}
+{"time":"2026-12-16T22:23:09.599022904Z","level":"INFO","msg":"routable backends changed","count":2}
+{"time":"2026-12-16T22:23:09.601698126Z","level":"INFO","msg":"backend warm","pool":"stable","backend":"localhost:8001","took":"466.166129ms"}
+{"time":"2026-12-16T22:23:09.601753891Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T22:23:09.756006532Z","level":"INFO","msg":"backend warm","pool":"canary","backend":"localhost:8004","took":"618.234158ms"}
+{"time":"2026-12-16T22:23:09.756118724Z","level":"INFO","msg":"routable backends changed","count":3}
+{"time":"2026-12-16T22:23:10.132918265Z","level":"INFO","msg":"canary rollout started","component":"canary","weight_percent":10}
+{"time":"2026-12-16T22:23:10.133034506Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T22:23:24.133081872Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":17,"error_rate":0,"ttft_p99":"384.156797ms","tpot_p99":"23.256516ms","weight_percent":10}
+{"time":"2026-12-16T22:23:39.13267247Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"hold","requests":38,"error_rate":0,"ttft_p99":"384.156797ms","tpot_p99":"23.256516ms","weight_percent":10}
+{"time":"2026-12-16T22:23:54.132671728Z","level":"INFO","msg":"canary advanced","component":"canary","weight_percent":25}
+{"time":"2026-12-16T22:23:54.132788265Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"advance","requests":56,"error_rate":0,"ttft_p99":"384.156797ms","tpot_p99":"23.256516ms","weight_percent":10}
+{"time":"2026-12-16T22:23:54.132779545Z","level":"INFO","msg":"routable backends changed","count":4}
+{"time":"2026-12-16T22:24:09.132887387Z","level":"INFO","msg":"canary promoted","component":"canary","weight_percent":25}
+{"time":"2026-12-16T22:24:09.133002246Z","level":"INFO","msg":"canary analysis","component":"canary","decision":"promote","requests":56,"error_rate":0,"ttft_p99":"429.478974ms","tpot_p99":"39.294791ms","weight_percent":25}

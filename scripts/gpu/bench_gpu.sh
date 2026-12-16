@@ -75,7 +75,7 @@ write_config() {
     echo "admission: {enabled: $adm, max_inflight_per_backend: $PER_BACKEND, max_queue: $MAX_QUEUE, max_queue_wait: $MAX_QUEUE_WAIT}"
     echo "warmup: {enabled: $warm, model: \"$SERVED_NAME\", prompt_tokens: [16, 512, 2048], max_tokens: 8, timeout: 300s}"
     if [ "$canary" = true ]; then
-      echo "canary: {enabled: true, auto_start: true, steps: [10, 25], step_interval: 15s, min_requests: 50, slo: {ttft_p99: ${CANARY_TTFT_SLO:-1s}, max_error_rate: 0.02}}"
+      echo "canary: {enabled: true, auto_start: true, steps: [10, 25], step_interval: 15s, min_requests: 50, slo: {ttft_p99: ${CANARY_TTFT_SLO:-1s}, max_error_rate: 0.02${CANARY_TPOT_SLO:+, tpot_p99: $CANARY_TPOT_SLO}}}"
     fi
     echo "timeouts: {default: 120s, max: 600s}"
   } >"$f"
@@ -253,6 +253,25 @@ bench_canary() {
   wait_http "$(backend 4)/health" 3000
 }
 
+# Canary with the TPOT SLO (CANARY_TPOT_SLO) on: healthy vs --enforce-eager.
+bench_canary_tpot() {
+  : "${CANARY_TPOT_SLO:?set CANARY_TPOT_SLO, e.g. 52ms}"
+  echo ">> canary with TPOT SLO $CANARY_TPOT_SLO: healthy vs --enforce-eager"
+  {
+    echo "### Canary rollout with TPOT SLO (3 stable + 1 canary, steps 10/25%, 15s windows, SLO p99 TTFT <= ${CANARY_TTFT_SLO:-1s}, p99 TPOT <= $CANARY_TPOT_SLO, errors <= 2%)"
+    echo
+    echo "| canary | final state | analysis windows | reason | rollout start -> decision | client requests | client errors |"
+    echo "|---|---|---|---|---:|---:|---:|"
+    for v in ${CANARY_TPOT_VARIANTS:-eager healthy}; do
+      case $v in
+        eager) bench_canary_variant tpot-eager "--enforce-eager" ;;
+        healthy) bench_canary_variant tpot-healthy "" ;;
+      esac
+    done
+    echo
+  } | tee -a "$RAW/results.md"
+}
+
 case "${1:-}" in
   calibrate) bench_calibrate | tee -a "$RAW/results.md" ;;
   sweep) bench_sweep ;;
@@ -260,6 +279,7 @@ case "${1:-}" in
   spike) bench_spike ;;
   coldstart) bench_coldstart ;;
   canary) bench_canary ;;
+  canary-tpot) bench_canary_tpot ;;
   all) bench_routing; bench_spike; bench_coldstart; bench_canary ;;
   *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

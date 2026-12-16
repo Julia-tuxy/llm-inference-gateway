@@ -14,6 +14,11 @@ Each result set below has a different execution environment. Don't mix their num
 
 See [GPU_RESULTS.md](GPU_RESULTS.md) for the environment, methodology, all tables and caveats.
 
+Two caveats to know before quoting numbers:
+
+- Before the loadgen fix, repeated runs reused prompts, so vLLM's prefix cache answered part of the prefill. Per-experiment hit rates are in `gpu-4x4090-2026-12-16/prefix-cache-by-experiment.md`.
+- The `--enforce-eager` TPOT investigation (section 7b) found a reproducible ~5% decode regression that the TPOT SLO did not detect.
+
 `gpu-raw/` (gitignored) is an earlier, partial copy of the same data. It is superseded by `gpu-4x4090-2026-12-16/`.
 
 ## B. Local simulator (2026-12-15)

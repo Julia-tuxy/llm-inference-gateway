@@ -198,3 +198,10 @@ min_requests per verdict: 50, SLO error rate <= 2%
 | routing-24qps-least-load-s1234/short | 2017 | 2017 | 0 | 0 | 8.420s | 11.369s | 12.868s | 13.653s | 13.75s | 485 |
 | routing-24qps-least-load-s1234/long | 895 | 895 | 0 | 0 | 8.410s | 11.320s | 12.469s | 13.396s | 19.81s | 1683 |
 
+### Canary rollout with TPOT SLO (3 stable + 1 canary, steps 10/25%, 15s windows, SLO p99 TTFT <= 1s, p99 TPOT <= 59.84ms, errors <= 2%)
+
+| canary | final state | analysis windows | reason | rollout start -> decision | client requests | client errors |
+|---|---|---|---|---:|---:|---:|
+| tpot-eager | promoted | 10%:hold -> 10%:hold -> 10%:advance -> 25%:hold -> 25%:promote |  | 74.0s | 2133 | 0 |
+| tpot-healthy | promoted | 10%:hold -> 10%:hold -> 10%:advance -> 25%:promote |  | 59.0s | 2133 | 0 |
+

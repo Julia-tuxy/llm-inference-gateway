@@ -20,7 +20,7 @@ snapshots are in its `env/` directory.
 | Host | Vast.ai container, Ubuntu 24.04, Intel Xeon Gold 6330 (112 logical CPUs visible), 503 GB host RAM, cgroup memory limit 342 GiB |
 | GPUs | 4× RTX 4090 with **48 GB** each (49,140 MiB; not the stock 24 GB), driver 595.104.02, PCIe Gen4 x16, no NVLink |
 | Disk | 16 GB overlay root; 125 GB `/dev/shm` tmpfs (mounted `noexec`) |
-| Software | vLLM 0.11.0, torch 2.8.0+cu128, transformers 4.57.6 (pinned `<5`; transformers 5.x breaks vLLM 0.11), Go 1.23.4, gateway at commit `76cb330` plus the uncommitted script changes listed in section 9 |
+| Software | vLLM 0.11.0, torch 2.8.0+cu128, transformers 4.57.6 (pinned `<5`; transformers 5.x breaks vLLM 0.11), Go 1.23.4, gateway at commit `76cb330` plus the script changes in section 9; section 7b ran with the TPOT and loadgen changes that came after `6adac0d` |
 | Model | `Qwen/Qwen2.5-7B-Instruct`, bf16, snapshot `a09a35458c702b33eeacc393d103063234e8bc28`, stored in `/dev/shm/hf` |
 | Replicas | 4 independent `vllm serve` processes, one per GPU (`CUDA_VISIBLE_DEVICES=i`), ports 8001–8004, `--max-num-seqs 16 --max-model-len 8192 --gpu-memory-utilization 0.90`. Per replica: 28 GiB KV cache, 524,288 tokens |
 | Storage layout | vLLM venv on root (9.3 GB). Model, HF cache, uv download cache, `TMPDIR` and Go caches in `/dev/shm`. The venv can't live in `/dev/shm` because tmpfs is `noexec`. Peak root use: 9.9 GB of 16 GB |
@@ -31,7 +31,7 @@ snapshots are in its `env/` directory.
 - **Request mix.** 70% short (64-token prompt, 32 output tokens) and 30% long (2,000-token prompt, 256 output tokens).
 - **Real token counts.** Calibrated with vLLM `/tokenize`, the synthetic prompts are 68 and 2,004 Qwen tokens.
 - **`-ignore-eos`.** Every request generates exactly `max_tokens`, so output lengths are fixed.
-- **`-unique-prompts`.** Each prompt gets a per-request prefix, so vLLM's automatic prefix caching can't skip prefill.
+- **`-unique-prompts`.** Each prompt gets a per-request prefix so that vLLM's automatic prefix caching can't skip prefill **within** a run. **Caveat, found later:** the prefix restarted at `request 1` in every loadgen run, so runs repeated each other's prompts, and replicas that had served an earlier run answered part of the prefill from cache. Section 7b measures the hit rate during each experiment from vLLM's logs. Since the fix, loadgen adds a random per-run value to the prefix. Only section 7b's clean round and its canary validation used the fixed loadgen.
 - **TTFT.** Measured by the client, from request sent to first token chunk received.
 - **Phase windows.** Requests are assigned to a phase by **arrival time**. Rates use the phase duration as the denominator.
 - **Unloaded baseline.** One replica at a time, 2,004-token prompt: TTFT 0.20–0.22 s, about 51 tok/s per stream. All 4 replicas are within 4% of each other.
@@ -107,6 +107,7 @@ The TTFT improvement did not come at the expense of throughput or errors.
 - At any moment, the busiest replica had on average 8–12 more requests in flight than the least busy one. Once a replica passes `max_num_seqs` (16), new requests wait in vLLM's FCFS queue, and that queueing produces the p99 TTFT tail.
 - Least-load spreads request counts slightly unevenly (±1.4 points), but keeps in-flight work nearly equal (mean spread about 1.5). The vLLM queue was non-empty 2–10% of the time instead of 14–46%.
 - Which replica ran hot under round-robin changed from seed to seed: GPU 3 for seed 42, GPU 0 for seed 7, GPU 2 for seed 1234. All four replicas measured the same unloaded speed, so the imbalance comes from the arrival pattern, not from a slower GPU.
+- **Prefix-cache effect.** vLLM's logs show a prefix-cache hit rate of 14–28% during the round-2 runs at 20 QPS, similar for both policies in each pair (within about 6 points), and 0–18% at 24 QPS. Round 1 at 20 QPS can't be checked because its gateway logs were overwritten. Rounds 1 and 2 agree to within a few percent, so the relative comparison looks sound. Absolute TTFT at 20 QPS may be somewhat lower than with no caching. See `prefix-cache-by-experiment.md`.
 - At 24 QPS, every replica is queued about 80–90% of the time under both policies. Least-load still cuts the in-flight spread from about 24 to about 2.5, but it can't remove a backlog caused by overall overload. That is why the gain shrinks to −14% to −30%.
 
 ## 5. Admission control under a 3× spike
@@ -171,7 +172,76 @@ The TTFT improvement did not come at the expense of throughput or errors.
 **Notes:**
 - **Detection time is set by the evidence threshold, not the controller.** The first window already showed p99 = 7.9 s, but held with 10 < 50 requests. At 10% of 14 QPS, the canary needs about 40 s to collect 50 requests, and verdicts only happen every 15 s.
 - **The exposure count is a lower bound.** It counts canary requests that *completed* before the decision. Requests still queued on the canary at rollback were not logged per backend and are not included. About 826 requests arrived fleet-wide during those 59 s, so 60 completed canary requests is about 7% of traffic.
-- **`--enforce-eager` was not caught.** It mainly slows decode, and the SLO only checks TTFT. This is a real gap: an inter-token-latency or E2E SLO would be needed to catch it.
+- **`--enforce-eager` was not caught.** It mainly slows decode, and the SLO only checks TTFT. Section 7b investigates this.
+- **Prefix-cache hits on the stable replicas** during these runs were 0% (healthy), about 8% (eager) and about 22% (seqs2). The canary replica was freshly restarted each time.
+
+## 7b. The `--enforce-eager` gap: TPOT investigation
+
+**Question:** does `--enforce-eager` (no CUDA graphs) cause a reproducible generation-latency regression? And if so, can a TPOT SLO derived from healthy baselines catch it, without tuning the threshold to force a detection?
+
+### Existing data
+- loadgen records TTFT, E2E and token count per request, so a per-request TPOT is available: (e2e − TTFT) / (tokens − 1), the mean time per output token after the first.
+- There are **no per-token timestamps**, so a true inter-token-latency distribution can't be computed from any run.
+- The canary runs don't record which replica served each request. The canary carried only 10–25% of traffic, so the blended data can't isolate it. Long-request p99 TPOT was 27.7 ms (healthy run) vs 27.5 ms (eager run): no visible difference. A direct experiment was needed.
+
+### Experiment design
+- **Setup:** identical open-loop workloads sent directly to replicas, not through the gateway, at the same time, at 1.4, 3.5 and 5 QPS per replica (the canary's 10% and 25% shares of 14 QPS, and a full quarter of 20 QPS), with seeds 42, 7 and 1234, 60 s each.
+- **Script:** `scripts/gpu/tpot_ab.sh`, analysed with `scripts/gpu/tpot_analyze.py`.
+- **Threshold rule, fixed before any eager data was collected:** TPOT SLO = 1.10 × the largest p99 TPOT of any 50-request window (the controller's `min_requests`) across all healthy runs. See `tpot/threshold-preregistered.md`.
+
+### First attempt, discarded
+- Rounds `aa` (GPU 0 and GPU 3 both healthy) and `ab` (GPU 3 eager) were confounded by vLLM's prefix cache. The prompt counter restarted in every run, and GPU 0 had served the same prompts before: its hit rate was 83.5% during `ab`, while GPU 3 had just been restarted.
+- Their raw data and analysis are kept in `tpot/aa`, `tpot/ab` and `tpot/aa-ab-analysis-CONFOUNDED.md`. Neither they nor the threshold derived from them (51.94 ms) are used.
+- loadgen was fixed by adding a random per-run value to the prompt prefix.
+
+### Clean round `ab2`
+- GPUs 0, 1 and 2 healthy, GPU 3 `--enforce-eager`, all four run concurrently with identical workloads.
+- vLLM's prefix-cache hit rate was about 2%. All 36 runs had 0 errors.
+- Full tables are in `tpot/ab2-analysis.md`.
+
+| metric (ratio to GPU 0, same seed, same time; 9 runs per GPU) | GPU 1 (healthy) | GPU 2 (healthy) | GPU 3 (eager) |
+|---|---:|---:|---:|
+| TPOT p50 | 1.005–1.028 | 1.002–1.014 | **1.043–1.063** (median 1.058) |
+| long-request TPOT p50 | 1.007–1.039 | 1.002–1.018 | **1.040–1.073** |
+| TPOT p99 | 0.926–1.166 | 0.892–1.111 | 1.033–1.138 |
+
+| 50-request window p99 TPOT | windows | median | max |
+|---|---:|---:|---:|
+| healthy (GPUs 0–2) | 90 | 37.36 ms | 54.40 ms |
+| eager (GPU 3) | 30 | 41.62 ms | 53.46 ms |
+
+**Finding: the regression is real and reproducible, but small.**
+- Eager median TPOT was higher than **every** healthy replica in **all 9** paired runs, by 2.2–5.4% over the slowest healthy replica and 4.3–6.3% over GPU 0.
+- At p99, eager is inside the healthy spread.
+- Absolute TPOT also depends on load (p50 from about 17 ms at 1.4 QPS to about 26 ms at 5 QPS) far more than on eager mode. Healthy replicas at 5 QPS had higher TPOT than eager at 3.5 QPS.
+
+### TPOT SLO added to the canary controller
+- **Proxy:** counts streamed SSE data events and their arrival times to compute each request's TPOT. The canary controller collects it alongside TTFT.
+- **Rollback rule:** roll back when the window's p99 TPOT is above `canary.slo.tpot_p99` (0 disables the check, which is the default).
+- **Tests:** unit tests cover rollback on slow decode, the disabled case, the no-samples case, and SSE events split across reads.
+- **Threshold:** the pre-registered rule applied to the clean healthy windows gives 1.10 × 54.40 ms = **59.84 ms**, used unchanged.
+- **Offline check on `ab2`:** 0 of the 30 eager windows exceed 59.84 ms, so detection was expected to fail. No healthy window exceeds it either, but that holds by construction because the threshold came from those windows.
+
+### Canary validation with the TPOT SLO
+
+The setup is the same as section 7 (14 QPS, steps 10/25%, 15 s windows, `min_requests` 50, TTFT ≤ 1 s, errors ≤ 2%), plus `tpot_p99: 59.84ms`, using the fixed loadgen. Files: `canary-tpot-*.json`, `canary-tpot-*-status.json` and `gateway-canary-tpot-*.log`.
+
+| candidate on GPU 3 | outcome | verdicts (weight: decision, requests, canary p99 TTFT, canary p99 TPOT measured by the gateway) | start → decision | client errors |
+|---|---|---|---:|---:|
+| `--enforce-eager` | **promoted: not detected** | 10%: hold 13 (224 ms, 23.5 ms) / hold 36 (387 ms, 24.3 ms) / advance 55 (387 ms, 24.3 ms) → 25%: hold 43 (494 ms, 35.3 ms) / promote 94 (494 ms, 35.3 ms) | 74.0 s | 0 / 2,133 |
+| healthy | promoted (no false positive) | 10%: hold 17 / hold 38 / advance 56 (384 ms, 23.3 ms) → 25%: promote 56 (429 ms, 39.3 ms) | 59.0 s | 0 / 2,133 |
+
+**Results:**
+- **Detection time:** none. The regression was not detected.
+- **Rollback decision time:** none, because no rollback happened.
+- **Exposure:** the eager canary was promoted after serving 149 judged requests (55 + 94).
+- **False positives:** 0 in 1 healthy canary run.
+- **Raw metrics:** in the table above and the files listed.
+
+**Conclusion:**
+- A fixed absolute p99 TPOT threshold derived from healthy baselines cannot detect a ~5% decode regression on this setup. Healthy p99 varies more than that with load and from window to window.
+- The threshold was **not** lowered to force a detection. Any threshold below the eager windows' maximum (53.46 ms) would also have been exceeded by healthy windows (maximum 54.40 ms).
+- A plausible fix, **not implemented or tested**: compare the canary's TPOT with the stable pool's TPOT over the same window, a relative check like the paired comparison above. That cancels out load changes.
 
 ## 8. What this does not cover
 
@@ -185,7 +255,13 @@ The TTFT improvement did not come at the expense of throughput or errors.
 - **Overwritten raw data.** Round-1 20 QPS routing JSON was overwritten by the 24 QPS run, because the labels lacked the QPS. Round-1 20 QPS numbers survive only as summary rows in `results.md`. The script now includes the QPS in labels, and round 2 has complete raw data for both loads.
 - **Installer side effects.** The image presets `UV_NO_CACHE=1`, which made uv unpack about 6 GB of wheels into `/tmp` on the 16 GB root. The install was restarted with its cache and `TMPDIR` in `/dev/shm`. During that cleanup, `/tmp` itself was accidentally deleted. It was recreated with mode 1777 right away, provider services stayed up, and no experiment data was involved.
 - **Version pins.** vLLM 0.11.0 failed to start with transformers 5.27.1, so it was pinned to 4.57.6 (`setup.sh` now pins `<5`).
-- **Script changes not yet committed.** These were made after commit `76cb330`: `setup.sh` (pins and cache notes), `bench_gpu.sh` (QPS in labels, per-replica sampling, canary timing, `seqs2` variant), and the new `cancel_test.sh` and `analyze_routing.py`.
+- **Code versions.** Sections 3–7 ran on commit `76cb330` plus the script changes committed in `6adac0d`: `setup.sh` pins, `bench_gpu.sh` (QPS in labels, per-replica sampling, canary timing, `seqs2` variant), `cancel_test.sh` and `analyze_routing.py`. Section 7b also used the changes that followed: the gateway TPOT measurement and `tpot_p99` SLO (`internal/proxy`, `internal/canary`, `internal/config`, `cmd/gateway`), the loadgen per-run prompt nonce, `tpot_ab.sh`, `tpot_analyze.py` and the `canary-tpot` scenario.
+
+- **Prefix-cache reuse across runs:** see section 2 and section 7b. Per-experiment hit rates are in `prefix-cache-by-experiment.md`, made by `env/prefix_cache_by_experiment.py`. It approximates using vLLM's rolling hit rate from its 10 s stats lines. Experiments affected the most: round-2 routing at 20 QPS (14–28%, similar for both policies) and the seqs2 canary (about 22% on stable replicas). Spike, cancellation and the healthy canary were at 0–3%.
+- **First TPOT rounds discarded:** `aa` and `ab` were confounded by the prefix cache. See section 7b.
+- **Go tests on the box:** `TMPDIR` in `/dev/shm` is `noexec`, so `go test` needs `GOTMPDIR` on the root disk.
+- **vLLM logs for GPU 3:** `start_vllm.sh` overwrites a replica's log on restart, and GPU 3 was restarted for every canary and TPOT variant. `vllm/gpu3.log` covers the last instance (healthy, started 22:22). `vllm/gpu3-instance-started-2026-12-16T20-54.log` covers the instance that served routing round 2 and the `aa` round. Logs of earlier GPU 3 instances (sweep, routing round 1, spike, cancellation, first canary runs) were lost. GPUs 0–2 were never restarted, so their logs are complete.
+- **One failed launch:** the first `canary-tpot` launch exited immediately because of a quoting bug in the variant list. It produced no data. Fixed and rerun.
 
 ## 10. Reproducing
 
@@ -199,6 +275,11 @@ python3 scripts/gpu/analyze_routing.py bench/gpu-raw
 BASE_QPS=14 PHASE_DURATION=60s bash scripts/gpu/bench_gpu.sh spike
 bash scripts/gpu/cancel_test.sh
 CANARY_QPS=14 bash scripts/gpu/bench_gpu.sh canary
+# TPOT investigation (section 7b): GPU 3 restarted with --enforce-eager first
+EXTRA_ARGS=--enforce-eager bash scripts/gpu/start_vllm.sh one 3
+GPUS="0 1 2 3" bash scripts/gpu/tpot_ab.sh ab2
+python3 scripts/gpu/tpot_analyze.py bench/gpu-raw/tpot ab2
+CANARY_QPS=14 CANARY_TPOT_SLO=59.84ms bash scripts/gpu/bench_gpu.sh canary-tpot
 ```
 
-The exact run sequences are saved as `env/main.sh`, `env/canary.sh` and `env/routing2.sh`.
+The exact run sequences are saved in `env/` (`main.sh`, `canary.sh`, `routing2.sh`, `canary-tpot` launch in `ctpot.log`).

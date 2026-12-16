@@ -120,3 +120,41 @@ func TestAutoStartAndResetOnEmptyPool(t *testing.T) {
 		t.Fatalf("not reset: %+v", s)
 	}
 }
+
+func TestTPOTTriggersRollback(t *testing.T) {
+	c := New(Config{
+		Steps:       []int{10, 25},
+		MinRequests: 20,
+		SLO:         SLO{TTFTp99: 500 * time.Millisecond, MaxErrorRate: 0.05, TPOTp99: 30 * time.Millisecond},
+	}, quiet)
+	c.Start()
+	// Fast first token, slow decode: TTFT is within SLO, TPOT is not.
+	for i := 0; i < 50; i++ {
+		c.ObserveStream("canary", 200, 100*time.Millisecond, 40*time.Millisecond)
+	}
+	v := c.Evaluate(time.Now())
+	if v.Decision != "rollback" || v.Reason != "p99 TPOT above SLO" || c.Weight() != 0 {
+		t.Fatalf("verdict %+v weight %v", v, c.Weight())
+	}
+}
+
+func TestTPOTDisabledOrUnknownDoesNotRollBack(t *testing.T) {
+	// TPOT SLO unset: slow decode is ignored (previous behaviour).
+	c := newCtl()
+	c.Start()
+	for i := 0; i < 50; i++ {
+		c.ObserveStream("canary", 200, 100*time.Millisecond, time.Second)
+	}
+	if v := c.Evaluate(time.Now()); v.Decision != "advance" {
+		t.Fatalf("SLO unset: verdict %+v", v)
+	}
+	// TPOT SLO set but no TPOT samples (e.g. single-token responses): judged on TTFT/errors only.
+	c2 := New(Config{Steps: []int{10, 25}, MinRequests: 20, SLO: SLO{TTFTp99: time.Second, TPOTp99: 30 * time.Millisecond}}, quiet)
+	c2.Start()
+	for i := 0; i < 50; i++ {
+		c2.Observe("canary", 200, 100*time.Millisecond)
+	}
+	if v := c2.Evaluate(time.Now()); v.Decision != "advance" {
+		t.Fatalf("no samples: verdict %+v", v)
+	}
+}

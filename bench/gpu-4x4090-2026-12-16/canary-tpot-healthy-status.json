@@ -1,0 +1,53 @@
+{
+  "state": "promoted",
+  "step": 1,
+  "weight_percent": 25,
+  "history": [
+    {
+      "at": "2026-12-16T22:23:24.133056357Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 17,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 384156797,
+      "tpot_p99_ns": 23256516,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T22:23:39.132640696Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 38,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 384156797,
+      "tpot_p99_ns": 23256516,
+      "decision": "hold",
+      "reason": "not enough canary traffic to judge"
+    },
+    {
+      "at": "2026-12-16T22:23:54.132634627Z",
+      "step": 0,
+      "weight_percent": 10,
+      "requests": 56,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 384156797,
+      "tpot_p99_ns": 23256516,
+      "decision": "advance"
+    },
+    {
+      "at": "2026-12-16T22:24:09.132848312Z",
+      "step": 1,
+      "weight_percent": 25,
+      "requests": 56,
+      "errors": 0,
+      "error_rate": 0,
+      "ttft_p99_ns": 429478974,
+      "tpot_p99_ns": 39294791,
+      "decision": "promote"
+    }
+  ]
+}

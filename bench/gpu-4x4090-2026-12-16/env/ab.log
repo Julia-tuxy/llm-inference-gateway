@@ -1,0 +1,10 @@
+>> GPU 3 -> http://localhost:8004
+done ab q=1.4 seed=42
+done ab q=1.4 seed=7
+done ab q=1.4 seed=1234
+done ab q=3.5 seed=42
+done ab q=3.5 seed=7
+done ab q=3.5 seed=1234
+done ab q=5 seed=42
+done ab q=5 seed=7
+done ab q=5 seed=1234

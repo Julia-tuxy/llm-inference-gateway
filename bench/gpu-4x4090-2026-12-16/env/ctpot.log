@@ -1,0 +1,9 @@
+>> canary with TPOT SLO 59.84ms: healthy vs --enforce-eager
+### Canary rollout with TPOT SLO (3 stable + 1 canary, steps 10/25%, 15s windows, SLO p99 TTFT <= 1s, p99 TPOT <= 59.84ms, errors <= 2%)
+
+| canary | final state | analysis windows | reason | rollout start -> decision | client requests | client errors |
+|---|---|---|---|---:|---:|---:|
+| tpot-eager | promoted | 10%:hold -> 10%:hold -> 10%:advance -> 25%:hold -> 25%:promote |  | 74.0s | 2133 | 0 |
+| tpot-healthy | promoted | 10%:hold -> 10%:hold -> 10%:advance -> 25%:promote |  | 59.0s | 2133 | 0 |
+
+>> results appended to bench/gpu-raw/results.md

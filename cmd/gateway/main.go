@@ -119,6 +119,7 @@ func main() {
 			SLO: canary.SLO{
 				TTFTp99:      cfg.Canary.SLO.TTFTp99.D(),
 				MaxErrorRate: cfg.Canary.SLO.MaxErrorRate,
+				TPOTp99:      cfg.Canary.SLO.TPOTp99.D(),
 			},
 		}, log.With("component", "canary"))
 		for _, p := range rt.Pools {
@@ -148,9 +149,9 @@ func main() {
 		MaxTimeout:     cfg.Timeouts.Max.D(),
 		Metrics:        met,
 		Admission:      adm,
-		OnResult: func(b *backend.Backend, status int, ttft time.Duration) {
+		OnResult: func(b *backend.Backend, status int, ttft, tpot time.Duration) {
 			if ctl != nil {
-				ctl.Observe(b.Pool, status, ttft)
+				ctl.ObserveStream(b.Pool, status, ttft, tpot)
 			}
 		},
 	}, log))

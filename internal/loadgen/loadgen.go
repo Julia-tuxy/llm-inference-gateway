@@ -171,6 +171,12 @@ func promptOf(n int) string {
 
 var reqSeq atomic.Uint64
 
+// runNonce makes unique prompts unique across runs too: without it every
+// run sends "request 1", "request 2", ... again and replicas that served an
+// earlier run answer prefill from their prefix cache. It is independent of
+// the seed, so arrival schedule and request mix stay reproducible.
+var runNonce = rand.Uint64()
+
 func one(ctx context.Context, client *http.Client, cfg Config, phase, kind string, at time.Duration, start time.Time) Result {
 	w := cfg.Workload
 	pt, mt := w.ShortPromptTokens, w.ShortMaxTokens
@@ -179,7 +185,7 @@ func one(ctx context.Context, client *http.Client, cfg Config, phase, kind strin
 	}
 	prompt := promptOf(pt)
 	if w.UniquePrompts {
-		prompt = fmt.Sprintf("request %d: %s", reqSeq.Add(1), prompt)
+		prompt = fmt.Sprintf("request %016x-%d: %s", runNonce, reqSeq.Add(1), prompt)
 	}
 	payload := map[string]any{
 		"model": w.Model, "prompt": prompt, "max_tokens": mt, "stream": true,

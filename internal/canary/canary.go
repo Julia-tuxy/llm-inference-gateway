@@ -42,6 +42,10 @@ const (
 type SLO struct {
 	TTFTp99      time.Duration
 	MaxErrorRate float64
+	// TPOTp99 bounds the p99 of per-request time per output token (mean
+	// inter-token time after the first token). Zero disables the check.
+	// TTFT alone misses regressions that only slow decode.
+	TPOTp99 time.Duration
 }
 
 // Config configures the controller.
@@ -64,6 +68,7 @@ type Verdict struct {
 	Errors    int           `json:"errors"`
 	ErrorRate float64       `json:"error_rate"`
 	TTFTp99   time.Duration `json:"ttft_p99_ns"`
+	TPOTp99   time.Duration `json:"tpot_p99_ns"`
 	Decision  string        `json:"decision"` // advance | promote | hold | rollback
 	Reason    string        `json:"reason,omitempty"`
 }
@@ -99,6 +104,7 @@ type Controller struct {
 	// current analysis window (canary pool only)
 	reqs, errs int
 	ttfts      []float64
+	tpots      []float64
 }
 
 // New constructs a controller in the Idle state.
@@ -124,6 +130,12 @@ func (c *Controller) setWeightLocked(pct int) {
 
 // Observe records a finished request served by pool.
 func (c *Controller) Observe(pool string, status int, ttft time.Duration) {
+	c.ObserveStream(pool, status, ttft, 0)
+}
+
+// ObserveStream records a finished request with its time per output token
+// (0 if unknown, e.g. a single-token or non-streaming response).
+func (c *Controller) ObserveStream(pool string, status int, ttft, tpot time.Duration) {
 	if pool != "canary" || status == 499 {
 		return
 	}
@@ -139,6 +151,9 @@ func (c *Controller) Observe(pool string, status int, ttft time.Duration) {
 	}
 	if ttft > 0 && len(c.ttfts) < maxSamples {
 		c.ttfts = append(c.ttfts, ttft.Seconds())
+	}
+	if tpot > 0 && len(c.tpots) < maxSamples {
+		c.tpots = append(c.tpots, tpot.Seconds())
 	}
 }
 
@@ -175,7 +190,7 @@ func (c *Controller) rollbackLocked(reason string) {
 }
 
 func (c *Controller) resetWindowLocked() {
-	c.reqs, c.errs, c.ttfts = 0, 0, c.ttfts[:0]
+	c.reqs, c.errs, c.ttfts, c.tpots = 0, 0, c.ttfts[:0], c.tpots[:0]
 }
 
 // Status returns a snapshot.
@@ -240,6 +255,7 @@ func (c *Controller) Evaluate(now time.Time) Verdict {
 		v.ErrorRate = float64(c.errs) / float64(c.reqs)
 	}
 	v.TTFTp99 = time.Duration(p99(c.ttfts) * float64(time.Second))
+	v.TPOTp99 = time.Duration(p99(c.tpots) * float64(time.Second))
 	if v.Requests >= c.cfg.MinRequests {
 		// Enough evidence: judge it and start a fresh window. On hold, the
 		// window keeps accumulating so low-traffic steps still converge.
@@ -252,6 +268,9 @@ func (c *Controller) Evaluate(now time.Time) Verdict {
 		c.rollbackLocked(v.Reason)
 	case v.Requests >= c.cfg.MinRequests && c.cfg.SLO.TTFTp99 > 0 && v.TTFTp99 > c.cfg.SLO.TTFTp99:
 		v.Decision, v.Reason = "rollback", "p99 TTFT above SLO"
+		c.rollbackLocked(v.Reason)
+	case v.Requests >= c.cfg.MinRequests && c.cfg.SLO.TPOTp99 > 0 && v.TPOTp99 > c.cfg.SLO.TPOTp99:
+		v.Decision, v.Reason = "rollback", "p99 TPOT above SLO"
 		c.rollbackLocked(v.Reason)
 	case v.Requests < c.cfg.MinRequests:
 		v.Decision, v.Reason = "hold", "not enough canary traffic to judge"
@@ -274,7 +293,7 @@ func (c *Controller) Evaluate(now time.Time) Verdict {
 		c.history = c.history[len(c.history)-100:]
 	}
 	c.log.Info("canary analysis", "decision", v.Decision, "requests", v.Requests,
-		"error_rate", v.ErrorRate, "ttft_p99", v.TTFTp99.String(), "weight_percent", v.Weight)
+		"error_rate", v.ErrorRate, "ttft_p99", v.TTFTp99.String(), "tpot_p99", v.TPOTp99.String(), "weight_percent", v.Weight)
 	return v
 }
 

@@ -1,0 +1,106 @@
+>> routing: 20 QPS for 120s, seed=42
+### Routing policy at 20 QPS (4x Qwen2.5-7B on RTX 4090, 0.3 long, admission off, seed 42)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| routing-round-robin-s42/all | 2455 | 2455 | 0 | 0 | 0.060s | 0.490s | 1.932s | 2.460s | 7.86s | 1890 |
+| routing-round-robin-s42/short | 1740 | 1740 | 0 | 0 | 0.050s | 0.443s | 1.896s | 2.437s | 2.74s | 456 |
+| routing-round-robin-s42/long | 715 | 715 | 0 | 0 | 0.224s | 0.599s | 1.969s | 2.460s | 8.59s | 1449 |
+| routing-least-load-s42/all | 2455 | 2455 | 0 | 0 | 0.055s | 0.236s | 0.406s | 0.629s | 6.88s | 1916 |
+| routing-least-load-s42/short | 1740 | 1740 | 0 | 0 | 0.050s | 0.184s | 0.389s | 0.629s | 1.33s | 462 |
+| routing-least-load-s42/long | 715 | 715 | 0 | 0 | 0.224s | 0.292s | 0.419s | 0.580s | 6.98s | 1469 |
+
+>> results appended to bench/gpu-raw/results.md
+>> routing: 20 QPS for 120s, seed=7
+### Routing policy at 20 QPS (4x Qwen2.5-7B on RTX 4090, 0.3 long, admission off, seed 7)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| routing-round-robin-s7/all | 2421 | 2421 | 0 | 0 | 0.208s | 1.094s | 2.265s | 3.210s | 8.77s | 1970 |
+| routing-round-robin-s7/short | 1669 | 1669 | 0 | 0 | 0.057s | 1.087s | 2.263s | 2.780s | 3.11s | 443 |
+| routing-round-robin-s7/long | 752 | 752 | 0 | 0 | 0.235s | 1.106s | 2.335s | 3.210s | 9.08s | 1543 |
+| routing-least-load-s7/all | 2421 | 2421 | 0 | 0 | 0.057s | 0.239s | 0.522s | 1.086s | 7.03s | 1972 |
+| routing-least-load-s7/short | 1669 | 1669 | 0 | 0 | 0.049s | 0.195s | 0.543s | 1.086s | 1.46s | 443 |
+| routing-least-load-s7/long | 752 | 752 | 0 | 0 | 0.225s | 0.319s | 0.522s | 0.765s | 7.12s | 1545 |
+
+>> results appended to bench/gpu-raw/results.md
+>> routing: 20 QPS for 120s, seed=1234
+### Routing policy at 20 QPS (4x Qwen2.5-7B on RTX 4090, 0.3 long, admission off, seed 1234)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| routing-round-robin-s1234/all | 2476 | 2476 | 0 | 0 | 0.237s | 2.360s | 3.482s | 4.285s | 10.04s | 1991 |
+| routing-round-robin-s1234/short | 1718 | 1718 | 0 | 0 | 0.144s | 2.308s | 3.464s | 4.285s | 4.40s | 447 |
+| routing-round-robin-s1234/long | 758 | 758 | 0 | 0 | 0.319s | 2.445s | 3.512s | 4.066s | 10.88s | 1555 |
+| routing-least-load-s1234/all | 2476 | 2476 | 0 | 0 | 0.060s | 0.353s | 1.045s | 1.637s | 7.44s | 2004 |
+| routing-least-load-s1234/short | 1718 | 1718 | 0 | 0 | 0.051s | 0.264s | 1.018s | 1.556s | 1.86s | 456 |
+| routing-least-load-s1234/long | 758 | 758 | 0 | 0 | 0.226s | 0.403s | 1.126s | 1.637s | 7.88s | 1565 |
+
+>> results appended to bench/gpu-raw/results.md
+>> routing: 24 QPS for 120s, seed=42
+### Routing policy at 24 QPS (4x Qwen2.5-7B on RTX 4090, 0.3 long, admission off, seed 42)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| routing-round-robin-s42/all | 2936 | 2936 | 0 | 0 | 2.514s | 5.515s | 10.560s | 10.918s | 16.12s | 2147 |
+| routing-round-robin-s42/short | 2073 | 2073 | 0 | 0 | 2.502s | 5.438s | 10.577s | 10.918s | 11.39s | 507 |
+| routing-round-robin-s42/long | 863 | 863 | 0 | 0 | 2.579s | 5.694s | 10.560s | 10.888s | 17.28s | 1651 |
+| routing-least-load-s42/all | 2936 | 2936 | 0 | 0 | 1.738s | 5.024s | 7.402s | 8.323s | 13.54s | 2183 |
+| routing-least-load-s42/short | 2073 | 2073 | 0 | 0 | 1.711s | 4.886s | 7.392s | 8.323s | 8.27s | 519 |
+| routing-least-load-s42/long | 863 | 863 | 0 | 0 | 1.812s | 5.271s | 7.516s | 8.256s | 14.29s | 1679 |
+
+>> results appended to bench/gpu-raw/results.md
+>> routing: 24 QPS for 120s, seed=7
+### Routing policy at 24 QPS (4x Qwen2.5-7B on RTX 4090, 0.3 long, admission off, seed 7)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| routing-round-robin-s7/all | 2886 | 2886 | 0 | 0 | 5.907s | 10.994s | 13.778s | 14.431s | 19.29s | 2147 |
+| routing-round-robin-s7/short | 2003 | 2003 | 0 | 0 | 5.961s | 11.139s | 13.853s | 14.431s | 14.57s | 485 |
+| routing-round-robin-s7/long | 883 | 883 | 0 | 0 | 5.639s | 10.681s | 13.489s | 14.237s | 20.10s | 1673 |
+| routing-least-load-s7/all | 2886 | 2886 | 0 | 0 | 5.452s | 10.225s | 11.881s | 12.438s | 18.21s | 2162 |
+| routing-least-load-s7/short | 2003 | 2003 | 0 | 0 | 5.502s | 10.275s | 11.881s | 12.438s | 12.77s | 491 |
+| routing-least-load-s7/long | 883 | 883 | 0 | 0 | 5.274s | 10.079s | 11.881s | 12.412s | 18.79s | 1685 |
+
+>> results appended to bench/gpu-raw/results.md
+>> routing: 24 QPS for 120s, seed=1234
+### Routing policy at 24 QPS (4x Qwen2.5-7B on RTX 4090, 0.3 long, admission off, seed 1234)
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| routing-round-robin-s1234/all | 2912 | 2912 | 0 | 0 | 8.682s | 11.531s | 17.224s | 18.211s | 23.64s | 2072 |
+| routing-round-robin-s1234/short | 2017 | 2017 | 0 | 0 | 8.719s | 11.477s | 17.238s | 18.211s | 18.09s | 466 |
+| routing-round-robin-s1234/long | 895 | 895 | 0 | 0 | 8.606s | 11.934s | 17.082s | 18.063s | 24.23s | 1619 |
+| routing-least-load-s1234/all | 2912 | 2912 | 0 | 0 | 8.028s | 11.103s | 12.132s | 12.932s | 19.04s | 2163 |
+| routing-least-load-s1234/short | 2017 | 2017 | 0 | 0 | 8.004s | 11.065s | 12.121s | 12.932s | 12.98s | 490 |
+| routing-least-load-s1234/long | 895 | 895 | 0 | 0 | 8.114s | 11.169s | 12.220s | 12.903s | 19.49s | 1690 |
+
+>> results appended to bench/gpu-raw/results.md
+>> spike: 14 -> 42 -> 14 QPS
+### 3x spike (14 -> 42 -> 14 QPS, least-load), admission off vs on
+admission: max_inflight_per_backend=12 max_queue=32 max_queue_wait=1s
+
+| run | sent | ok | 429 | err | TTFT p50 | TTFT p90 | TTFT p99 | TTFT max | E2E p99 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| spike-admission-false/all | 4271 | 4271 | 0 | 0 | 23.646s | 46.449s | 53.631s | 56.637s | 58.30s | 1951 |
+| spike-admission-false/base | 824 | 824 | 0 | 0 | 0.051s | 0.230s | 0.394s | 0.458s | 7.22s | 1238 |
+| spike-admission-false/spike | 2563 | 2563 | 0 | 0 | 23.139s | 45.199s | 52.433s | 56.637s | 58.30s | 2040 |
+| spike-admission-false/recover | 884 | 884 | 0 | 0 | 41.579s | 50.122s | 55.515s | 56.477s | 60.88s | 903 |
+| spike-admission-false/short | 2992 | 2992 | 0 | 0 | 23.139s | 46.048s | 53.532s | 56.637s | 54.33s | 450 |
+| spike-admission-false/long | 1279 | 1279 | 0 | 0 | 25.406s | 47.030s | 53.969s | 56.523s | 61.18s | 1510 |
+| spike-admission-true/all | 4271 | 2890 | 1381 | 0 | 0.228s | 1.150s | 1.344s | 1.578s | 7.82s | 1551 |
+| spike-admission-true/base | 824 | 824 | 0 | 0 | 0.053s | 0.233s | 0.396s | 0.450s | 6.78s | 1251 |
+| spike-admission-true/spike | 2563 | 1182 | 1381 | 0 | 1.026s | 1.209s | 1.385s | 1.578s | 7.90s | 1717 |
+| spike-admission-true/recover | 884 | 884 | 0 | 0 | 0.057s | 0.320s | 0.848s | 1.162s | 6.86s | 1356 |
+| spike-admission-true/short | 2992 | 2025 | 967 | 0 | 0.150s | 1.035s | 1.215s | 1.382s | 2.23s | 359 |
+| spike-admission-true/long | 1279 | 865 | 414 | 0 | 0.269s | 1.211s | 1.398s | 1.578s | 7.91s | 1200 |
+
+>> results appended to bench/gpu-raw/results.md
+### Cancellation propagation (4x Qwen2.5-7B, 16 streams x max_tokens=3000, cut at 3s, sampled 1s after the cut, tokens over 5s)
+
+| case | streams | vLLM running before cut | vLLM running after cut | clients still open | vLLM gen tok/s after cut | gw cancels (client_disconnect) | gw cancels (deadline) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| control | 16 | 16 | 16 | 16 | 971 | 0 | 0 |
+| client-disconnect | 16 | 16 | 0 | 0 | 0 | 16 | 0 |
+| deadline | 16 | 16 | 0 | 0 | 0 | 0 | 16 |
+
