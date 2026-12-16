@@ -1,0 +1,1 @@
+/root/vllm-venv/bin/python /root/vllm-venv/bin/vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b --port 8004 --max-num-seqs 16 --max-model-len 8192 --gpu-memory-utilization 0.90 --no-enable-prefix-caching 
