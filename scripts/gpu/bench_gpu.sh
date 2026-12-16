@@ -33,7 +33,7 @@ MAX_QUEUE_WAIT=${MAX_QUEUE_WAIT:-1s}
 
 GW_PORT=18080
 ADMIN_PORT=19090
-RAW=bench/gpu-raw
+RAW=${RAW:-bench/gpu-raw}   # output directory; override to keep result sets apart
 mkdir -p "$RAW"
 PIDS=()
 cleanup() { for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; PIDS=(); }
@@ -92,8 +92,15 @@ stop_gateway() { kill "$GW_PID" 2>/dev/null || true; wait "$GW_PID" 2>/dev/null 
 
 loadgen() { # <label> <phases>
   ./bin/loadgen -url "http://localhost:$GW_PORT/v1/completions" -label "$1" -phases "$2" \
-    -model "$SERVED_NAME" -ignore-eos -unique-prompts -timeout 180s \
+    -model "$SERVED_NAME" -ignore-eos -unique-prompts -timeout 180s ${PROMPT_NONCE:+-prompt-nonce $PROMPT_NONCE} \
     -seed "$SEED" -long-frac "$LONG_FRAC" -out "$RAW/$1.json" | tail -n +3
+}
+
+snap_vllm() { # <file>: vLLM counters/gauges of every replica (prefix cache, requests, tokens)
+  for i in $(seq 1 $REPLICAS); do
+    curl -s "$(backend "$i")/metrics" | grep -E '^vllm:(prefix_cache_(hits|queries)_total|num_requests_(running|waiting)|prompt_tokens_total|generation_tokens_total|request_success_total)' |
+      sed "s|^|replica$i |"
+  done >"$1"
 }
 
 header() {
@@ -145,6 +152,9 @@ bench_routing() {
     echo "### Routing policy at $QPS QPS (4x Qwen2.5-7B on RTX 4090, ${LONG_FRAC} long, admission off, seed $SEED)"
     echo
     header
+    # PAIRED_TRACE=1: both policies get the same prompt nonce, i.e. byte-identical traces.
+    local PROMPT_NONCE=""
+    [ "${PAIRED_TRACE:-0}" = 1 ] && PROMPT_NONCE=$(printf 'routing-%s-%s' "$SEED" "$QPS" | cksum | cut -d' ' -f1)
     for policy in round-robin least-load; do
       local label="routing-${QPS}qps-$policy-s$SEED"
       start_gateway "$label" "$policy" false false
@@ -152,7 +162,9 @@ bench_routing() {
       ( while :; do printf '{"t":%s,"backends":%s}\n' "$(date +%s.%N)" \
           "$(curl -s "http://localhost:$ADMIN_PORT/admin/backends" | tr -d '\n')"; sleep 0.5; done ) >"$RAW/$label-backends.jsonl" &
       local sampler=$!
+      snap_vllm "$RAW/$label-vllm-before.txt"
       loadgen "$label" "run:$DURATION@$QPS"
+      snap_vllm "$RAW/$label-vllm-after.txt"
       kill "$sampler" 2>/dev/null || true
       curl -s "http://localhost:$ADMIN_PORT/metrics" >"$RAW/$label-gateway-metrics.txt"
       stop_gateway

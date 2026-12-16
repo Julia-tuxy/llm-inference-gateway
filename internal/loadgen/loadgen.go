@@ -70,6 +70,9 @@ type Workload struct {
 	// UniquePrompts prefixes every prompt with a per-request id so that
 	// vLLM's automatic prefix caching cannot skip prefill.
 	UniquePrompts bool
+	// PromptNonce, if non-zero, replaces the random per-run nonce so two runs
+	// (e.g. two routing policies) can send byte-identical prompt traces.
+	PromptNonce uint64
 }
 
 // Config configures a run.
@@ -185,7 +188,11 @@ func one(ctx context.Context, client *http.Client, cfg Config, phase, kind strin
 	}
 	prompt := promptOf(pt)
 	if w.UniquePrompts {
-		prompt = fmt.Sprintf("request %016x-%d: %s", runNonce, reqSeq.Add(1), prompt)
+		nonce := runNonce
+		if w.PromptNonce != 0 {
+			nonce = w.PromptNonce
+		}
+		prompt = fmt.Sprintf("request %016x-%d: %s", nonce, reqSeq.Add(1), prompt)
 	}
 	payload := map[string]any{
 		"model": w.Model, "prompt": prompt, "max_tokens": mt, "stream": true,
